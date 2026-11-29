@@ -294,12 +294,12 @@ require __DIR__ . '/../includes/admin_nav.php';
             <div class="row">
                 <div class="col-md-4 mb-3">
                     <label for="price" class="form-label">Price (<?= CURRENCY ?>)</label>
-                    <input type="number" id="price" name="price" class="form-control" step="0.01" min="0.01" max="1000000"
+                    <input type="number" id="price" name="price" class="form-control" step="any" min="0.01" max="1000000"
                         value="<?= e($old['price']) ?>" required>
                 </div>
                 <div class="col-md-4 mb-3">
                     <label for="discount_price" class="form-label">Discount price <span class="text-muted">(optional)</span></label>
-                    <input type="number" id="discount_price" name="discount_price" class="form-control" step="0.01" min="0.01"
+                    <input type="number" id="discount_price" name="discount_price" class="form-control" step="any" min="0.01"
                         value="<?= e($old['discount_price']) ?>">
                 </div>
                 <div class="col-md-4 mb-3">
