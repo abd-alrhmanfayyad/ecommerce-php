@@ -1,4 +1,6 @@
 <?php
+// auth/login.php
+// Log in: check the email and password, then save the user in the session.
 
 require_once __DIR__ . '/../config/constants.php';
 require_once __DIR__ . '/../config/database.php';
@@ -14,37 +16,39 @@ $errors = [];
 $old_email = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-   
+    // Security first: stop forged forms
     verify_csrf();
 
-   
+    // Read the inputs (the password is never trimmed or printed back)
     $old_email = trim($_POST['email'] ?? '');
     $password  = $_POST['password'] ?? '';
 
-   
+    // Validation
     if ($old_email === '' || $password === '') {
         $errors[] = 'Please enter your email and password.';
     }
 
     if (!$errors) {
-        
+        // Find the user by email
         $stmt = $pdo->prepare('SELECT id, full_name, password_hash, role, status FROM users WHERE email = ?');
         $stmt->execute([$old_email]);
         $user = $stmt->fetch();
 
-       
+        // One message for a wrong email AND a wrong password,
+        // so nobody can use this form to find out which emails are registered
         if (!$user || !password_verify($password, $user['password_hash'])) {
             $errors[] = 'Email or password is incorrect.';
         } elseif ($user['status'] === 'blocked') {
-           
+            // Checked only after the password is right, so a stranger can't learn the account is blocked
             $errors[] = 'Your account has been blocked.';
         } else {
-            
+            // New session id after login (stops session fixation: an old, stolen id stops working)
             session_regenerate_id(true);
             $_SESSION['user_id']   = (int) $user['id'];
             $_SESSION['user_name'] = $user['full_name'];
             $_SESSION['user_role'] = $user['role'];
 
+            // Admins go to the dashboard, customers to the home page
             set_flash('success', 'Welcome back, ' . $user['full_name'] . '!');
             redirect($user['role'] === 'admin' ? 'admin/index.php' : 'index.php');
         }

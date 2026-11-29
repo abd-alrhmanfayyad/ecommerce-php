@@ -41,6 +41,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
     // Security first
     verify_csrf();
 
+    // Soft delete = hide the row, don't DELETE it: old orders still point to this product,
+    // and the product can come back with its image (so the image file is NOT deleted)
     $stmt = $pdo->prepare('UPDATE products SET deleted_at = NOW() WHERE id = ? AND deleted_at IS NULL');
     $stmt->execute([(int) ($_POST['id'] ?? 0)]);
 
@@ -57,6 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggl
     // Security first
     verify_csrf();
 
+    // 1 - is_featured flips it in one query: 1 becomes 0, and 0 becomes 1
     $stmt = $pdo->prepare('UPDATE products SET is_featured = 1 - is_featured WHERE id = ? AND deleted_at IS NULL');
     $stmt->execute([(int) ($_POST['id'] ?? 0)]);
 
@@ -77,12 +80,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $old['id']             = (int) ($_POST['id'] ?? 0);
     $old['category_id']    = (int) ($_POST['category_id'] ?? 0);
     $old['name']           = trim($_POST['name'] ?? '');
-    $old['sku']            = strtoupper(trim($_POST['sku'] ?? ''));
+    $old['sku']            = strtoupper(trim($_POST['sku'] ?? ''));   // capitals: 'st-001' and 'ST-001' are one code
     $old['description']    = trim($_POST['description'] ?? '');
     $old['price']          = trim($_POST['price'] ?? '');
     $old['discount_price'] = trim($_POST['discount_price'] ?? '');
     $old['stock_qty']      = trim($_POST['stock_qty'] ?? '');
-    $old['is_featured']    = isset($_POST['is_featured']) ? 1 : 0;
+    $old['is_featured']    = isset($_POST['is_featured']) ? 1 : 0;   // an unticked checkbox isn't sent at all
     $slug = make_slug($old['name']);
 
     // Editing? Load the product first
@@ -112,6 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'SKU is too long.';
     }
 
+    // Never trust the dropdown: make sure this category really exists
     $stmt = $pdo->prepare('SELECT id FROM categories WHERE id = ?');
     $stmt->execute([$old['category_id']]);
     if (!$stmt->fetch()) {
@@ -148,6 +152,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // Is the SKU or the slug already used?
+    // No deleted_at filter here: the UNIQUE index still sees soft-deleted products
     if (!$errors) {
         $stmt = $pdo->prepare('SELECT id FROM products WHERE sku = ? AND id != ?');
         $stmt->execute([$old['sku'], $old['id']]);
@@ -225,7 +230,7 @@ $stmt = $pdo->prepare('SELECT id, name FROM categories ORDER BY name');
 $stmt->execute();
 $categories = $stmt->fetchAll();
 
-// List
+// List (INNER JOIN: every product has a category, because category_id is NOT NULL)
 $stmt = $pdo->prepare(
     'SELECT p.id, p.name, p.sku, p.price, p.discount_price, p.stock_qty, p.image_url, p.is_featured,
             c.name AS category_name
