@@ -1,0 +1,400 @@
+<?php
+// admin/products.php
+// Admin: list, add, edit and soft-delete products, and turn "featured" on/off.
+
+require_once __DIR__ . '/../config/constants.php';
+require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/auth_guard.php';
+
+$errors = [];
+$old = [
+    'id' => 0,
+    'category_id' => 0,
+    'name' => '',
+    'sku' => '',
+    'description' => '',
+    'price' => '',
+    'discount_price' => '',
+    'stock_qty' => '',
+    'is_featured' => 0,
+    'image_url' => null,
+];
+
+// Edit mode
+if (isset($_GET['edit'])) {
+    $stmt = $pdo->prepare(
+        'SELECT id, category_id, name, sku, description, price, discount_price, stock_qty, is_featured, image_url
+         FROM products WHERE id = ? AND deleted_at IS NULL'
+    );
+    $stmt->execute([(int) $_GET['edit']]);
+    $found = $stmt->fetch();
+    if (!$found) {
+        set_flash('danger', 'Product not found.');
+        redirect('admin/products.php');
+    }
+    $old = $found;
+}
+
+// Soft delete
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete') {
+    // Security first
+    verify_csrf();
+
+    $stmt = $pdo->prepare('UPDATE products SET deleted_at = NOW() WHERE id = ? AND deleted_at IS NULL');
+    $stmt->execute([(int) ($_POST['id'] ?? 0)]);
+
+    if ($stmt->rowCount() === 0) {
+        set_flash('danger', 'Product not found.');
+        redirect('admin/products.php');
+    }
+    set_flash('success', 'Product deleted.');
+    redirect('admin/products.php');
+}
+
+// Featured on/off
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggle_featured') {
+    // Security first
+    verify_csrf();
+
+    $stmt = $pdo->prepare('UPDATE products SET is_featured = 1 - is_featured WHERE id = ? AND deleted_at IS NULL');
+    $stmt->execute([(int) ($_POST['id'] ?? 0)]);
+
+    if ($stmt->rowCount() === 0) {
+        set_flash('danger', 'Product not found.');
+        redirect('admin/products.php');
+    }
+    set_flash('success', 'Featured setting changed.');
+    redirect('admin/products.php');
+}
+
+// Add or edit
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Security first
+    verify_csrf();
+
+    // Read the inputs
+    $old['id']             = (int) ($_POST['id'] ?? 0);
+    $old['category_id']    = (int) ($_POST['category_id'] ?? 0);
+    $old['name']           = trim($_POST['name'] ?? '');
+    $old['sku']            = strtoupper(trim($_POST['sku'] ?? ''));
+    $old['description']    = trim($_POST['description'] ?? '');
+    $old['price']          = trim($_POST['price'] ?? '');
+    $old['discount_price'] = trim($_POST['discount_price'] ?? '');
+    $old['stock_qty']      = trim($_POST['stock_qty'] ?? '');
+    $old['is_featured']    = isset($_POST['is_featured']) ? 1 : 0;
+    $slug = make_slug($old['name']);
+
+    // Editing? Load the product first
+    $current = null;
+    if ($old['id'] > 0) {
+        $stmt = $pdo->prepare('SELECT id, image_url FROM products WHERE id = ? AND deleted_at IS NULL');
+        $stmt->execute([$old['id']]);
+        $current = $stmt->fetch();
+        if (!$current) {
+            set_flash('danger', 'Product not found.');
+            redirect('admin/products.php');
+        }
+        $old['image_url'] = $current['image_url'];
+    }
+
+    // Validation
+    if ($old['name'] === '') {
+        $errors[] = 'Name is required.';
+    } elseif (strlen($old['name']) > 150) {
+        $errors[] = 'Name is too long.';
+    } elseif ($slug === '') {
+        $errors[] = 'Name must contain English letters or numbers.';
+    }
+    if ($old['sku'] === '') {
+        $errors[] = 'SKU is required.';
+    } elseif (strlen($old['sku']) > 50) {
+        $errors[] = 'SKU is too long.';
+    }
+
+    $stmt = $pdo->prepare('SELECT id FROM categories WHERE id = ?');
+    $stmt->execute([$old['category_id']]);
+    if (!$stmt->fetch()) {
+        $errors[] = 'Please choose a category.';
+    }
+
+    $price = filter_var($old['price'], FILTER_VALIDATE_FLOAT);
+    if ($price === false || $price <= 0 || $price > 1000000) {
+        $errors[] = 'Price must be a number from 0.01 to 1,000,000.';
+    }
+
+    $discount = null;
+    if ($old['discount_price'] !== '') {
+        $discount = filter_var($old['discount_price'], FILTER_VALIDATE_FLOAT);
+        if ($discount === false || $discount <= 0) {
+            $errors[] = 'Discount price must be a number bigger than 0.';
+        } elseif ($price !== false && $discount >= $price) {
+            $errors[] = 'Discount price must be less than the price.';
+        }
+    }
+
+    $stock = filter_var($old['stock_qty'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 1000000]]);
+    if ($stock === false) {
+        $errors[] = 'Stock must be a whole number (0 or more).';
+    }
+
+    $image = $_FILES['image'] ?? null;
+    $has_image = $image && $image['error'] !== UPLOAD_ERR_NO_FILE;
+    if ($has_image) {
+        $image_problem = image_error($image);
+        if ($image_problem !== '') {
+            $errors[] = $image_problem;
+        }
+    }
+
+    // Is the SKU or the slug already used?
+    if (!$errors) {
+        $stmt = $pdo->prepare('SELECT id FROM products WHERE sku = ? AND id != ?');
+        $stmt->execute([$old['sku'], $old['id']]);
+        if ($stmt->fetch()) {
+            $errors[] = 'This SKU is already used (maybe by a deleted product).';
+        }
+        $stmt = $pdo->prepare('SELECT id FROM products WHERE slug = ? AND id != ?');
+        $stmt->execute([$slug, $old['id']]);
+        if ($stmt->fetch()) {
+            $errors[] = 'A product with this name already exists (maybe a deleted one).';
+        }
+    }
+
+    // Save, then flash + redirect
+    if (!$errors) {
+        $description = $old['description'] === '' ? null : $old['description'];
+
+        if ($current) {
+            // Edit
+            $image_url = $has_image ? save_image($image, 'products') : $current['image_url'];
+
+            $stmt = $pdo->prepare(
+                'UPDATE products
+                 SET category_id = ?, name = ?, sku = ?, slug = ?, description = ?,
+                     price = ?, discount_price = ?, stock_qty = ?, is_featured = ?, image_url = ?
+                 WHERE id = ?'
+            );
+            $stmt->execute([
+                $old['category_id'],
+                $old['name'],
+                $old['sku'],
+                $slug,
+                $description,
+                $price,
+                $discount,
+                $stock,
+                $old['is_featured'],
+                $image_url,
+                $old['id'],
+            ]);
+
+            if ($has_image) {
+                delete_image($current['image_url']);
+            }
+            set_flash('success', 'Product updated.');
+        } else {
+            // Add
+            $image_url = $has_image ? save_image($image, 'products') : null;
+
+            $stmt = $pdo->prepare(
+                'INSERT INTO products
+                 (category_id, name, sku, slug, description, price, discount_price, stock_qty, is_featured, image_url)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $stmt->execute([
+                $old['category_id'],
+                $old['name'],
+                $old['sku'],
+                $slug,
+                $description,
+                $price,
+                $discount,
+                $stock,
+                $old['is_featured'],
+                $image_url,
+            ]);
+            set_flash('success', 'Product added.');
+        }
+        redirect('admin/products.php');
+    }
+}
+
+// Categories for the dropdown
+$stmt = $pdo->prepare('SELECT id, name FROM categories ORDER BY name');
+$stmt->execute();
+$categories = $stmt->fetchAll();
+
+// List
+$stmt = $pdo->prepare(
+    'SELECT p.id, p.name, p.sku, p.price, p.discount_price, p.stock_qty, p.image_url, p.is_featured,
+            c.name AS category_name
+     FROM products p
+     INNER JOIN categories c ON c.id = p.category_id
+     WHERE p.deleted_at IS NULL
+     ORDER BY p.id DESC'
+);
+$stmt->execute();
+$products = $stmt->fetchAll();
+
+$page_title = 'Products';
+require __DIR__ . '/../includes/header.php';
+?>
+<h1 class="h3 mb-4">Products</h1>
+
+<!-- Add / edit form -->
+<div class="card mb-4">
+    <div class="card-body">
+        <h2 class="h5 mb-3"><?= $old['id'] ? 'Edit product' : 'Add product' ?></h2>
+
+        <?php if ($errors): ?>
+            <div class="alert alert-danger">
+                <ul class="mb-0">
+                    <?php foreach ($errors as $error): ?>
+                        <li><?= e($error) ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
+        <?php endif; ?>
+
+        <form method="POST" action="<?= BASE_URL ?>admin/products.php" enctype="multipart/form-data">
+            <?= csrf_field() ?>
+            <input type="hidden" name="id" value="<?= e($old['id']) ?>">
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label for="name" class="form-label">Name</label>
+                    <input type="text" id="name" name="name" class="form-control" maxlength="150"
+                        value="<?= e($old['name']) ?>" required>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <label for="sku" class="form-label">SKU</label>
+                    <input type="text" id="sku" name="sku" class="form-control" maxlength="50"
+                        value="<?= e($old['sku']) ?>" required>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <label for="category_id" class="form-label">Category</label>
+                    <select id="category_id" name="category_id" class="form-select" required>
+                        <option value="">Choose...</option>
+                        <?php foreach ($categories as $category): ?>
+                            <option value="<?= e($category['id']) ?>" <?= $category['id'] == $old['category_id'] ? 'selected' : '' ?>>
+                                <?= e($category['name']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    <label for="price" class="form-label">Price (<?= CURRENCY ?>)</label>
+                    <input type="number" id="price" name="price" class="form-control" step="0.01" min="0.01" max="1000000"
+                        value="<?= e($old['price']) ?>" required>
+                </div>
+                <div class="col-md-4 mb-3">
+                    <label for="discount_price" class="form-label">Discount price <span class="text-muted">(optional)</span></label>
+                    <input type="number" id="discount_price" name="discount_price" class="form-control" step="0.01" min="0.01"
+                        value="<?= e($old['discount_price']) ?>">
+                </div>
+                <div class="col-md-4 mb-3">
+                    <label for="stock_qty" class="form-label">Stock</label>
+                    <input type="number" id="stock_qty" name="stock_qty" class="form-control" step="1" min="0" max="1000000"
+                        value="<?= e($old['stock_qty']) ?>" required>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label for="description" class="form-label">Description <span class="text-muted">(optional)</span></label>
+                <textarea id="description" name="description" class="form-control" rows="3"><?= e($old['description']) ?></textarea>
+            </div>
+            <div class="mb-3">
+                <label for="image" class="form-label">Image <span class="text-muted">(optional, JPG / PNG / WEBP, max 2 MB)</span></label>
+                <?php if ($old['image_url']): ?>
+                    <div class="mb-2">
+                        <img src="<?= e(UPLOAD_URL . $old['image_url']) ?>" alt="" width="80" height="80" style="object-fit: cover;">
+                        <span class="text-muted small ms-2">Current image. Choose a new file to replace it.</span>
+                    </div>
+                <?php endif; ?>
+                <input type="file" id="image" name="image" class="form-control"
+                    accept="image/jpeg,image/png,image/webp">
+            </div>
+            <div class="form-check mb-3">
+                <input type="checkbox" id="is_featured" name="is_featured" value="1" class="form-check-input"
+                    <?= $old['is_featured'] ? 'checked' : '' ?>>
+                <label for="is_featured" class="form-check-label">Featured (show on the home page)</label>
+            </div>
+
+            <button type="submit" class="btn btn-dark"><?= $old['id'] ? 'Save changes' : 'Add product' ?></button>
+            <?php if ($old['id']): ?>
+                <a href="<?= BASE_URL ?>admin/products.php" class="btn btn-link">Cancel</a>
+            <?php endif; ?>
+        </form>
+    </div>
+</div>
+
+<!-- Products table -->
+<table class="table table-bordered align-middle">
+    <thead class="table-light">
+        <tr>
+            <th>Image</th>
+            <th>Name</th>
+            <th>SKU</th>
+            <th>Category</th>
+            <th>Price</th>
+            <th>Stock</th>
+            <th>Featured</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        <?php foreach ($products as $product): ?>
+            <tr>
+                <td>
+                    <?php if ($product['image_url']): ?>
+                        <img src="<?= e(UPLOAD_URL . $product['image_url']) ?>" alt="" width="50" height="50" style="object-fit: cover;">
+                    <?php else: ?>
+                        <span class="text-muted">No image</span>
+                    <?php endif; ?>
+                </td>
+                <td><?= e($product['name']) ?></td>
+                <td><?= e($product['sku']) ?></td>
+                <td><?= e($product['category_name']) ?></td>
+                <td>
+                    <?php if ($product['discount_price'] !== null): ?>
+                        <del class="text-muted"><?= e($product['price']) ?></del>
+                        <?= e($product['discount_price']) ?> <?= CURRENCY ?>
+                    <?php else: ?>
+                        <?= e($product['price']) ?> <?= CURRENCY ?>
+                    <?php endif; ?>
+                </td>
+                <td>
+                    <?= e($product['stock_qty']) ?>
+                    <?php if ($product['stock_qty'] == 0): ?>
+                        <span class="badge text-bg-danger">Out</span>
+                    <?php elseif ($product['stock_qty'] <= LOW_STOCK_LIMIT): ?>
+                        <span class="badge text-bg-warning">Low</span>
+                    <?php endif; ?>
+                </td>
+                <td><?= $product['is_featured'] ? 'Yes' : 'No' ?></td>
+                <td>
+                    <!-- Row buttons: Edit, Feature, Delete -->
+                    <a href="<?= BASE_URL ?>admin/products.php?edit=<?= e($product['id']) ?>" class="btn btn-sm btn-outline-secondary">Edit</a>
+                    <form method="POST" action="<?= BASE_URL ?>admin/products.php" class="d-inline">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="toggle_featured">
+                        <input type="hidden" name="id" value="<?= e($product['id']) ?>">
+                        <button type="submit" class="btn btn-sm btn-outline-warning"><?= $product['is_featured'] ? 'Unfeature' : 'Feature' ?></button>
+                    </form>
+                    <form method="POST" action="<?= BASE_URL ?>admin/products.php" class="d-inline"
+                        onsubmit="return confirm('Delete this product?');">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="delete">
+                        <input type="hidden" name="id" value="<?= e($product['id']) ?>">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                    </form>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+    </tbody>
+</table>
+<?php require __DIR__ . '/../includes/footer.php'; ?>
