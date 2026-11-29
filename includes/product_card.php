@@ -35,7 +35,8 @@ $product_url = BASE_URL . 'product.php?slug=' . $product['slug'];
             </h3>
 
             <!-- Price (left) and stock (right) -->
-            <div class="d-flex flex-wrap justify-content-between align-items-center column-gap-2 mt-auto">                <span>
+            <div class="d-flex flex-wrap justify-content-between align-items-center column-gap-2 mt-auto">         
+                       <span>
                     <?php if ($product['discount_price'] !== null): ?>
                         <del class="text-muted small"><?= e($product['price']) ?></del>
                         <strong><?= e($product['discount_price']) ?> <?= CURRENCY ?></strong>
