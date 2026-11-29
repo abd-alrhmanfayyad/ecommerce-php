@@ -22,7 +22,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 // Send the browser to another page of the site, e.g. redirect('auth/login.php').
-function redirect(string $page): void
+function redirect(string $page): never
 {
     header('Location: ' . BASE_URL . $page);
     exit;   // stop here: without exit, the rest of the page would still run
@@ -164,11 +164,12 @@ function cart_set(PDO $pdo, int $product_id, int $qty): void
     }
 }
 
-// After login: move the guest cart into the user's saved cart (same product -> the amounts are added)
-function cart_merge(PDO $pdo, int $user_id): void
+// After login: move the guest cart into the user's saved cart (same product -> the amounts are added).
+// Returns how many pieces were moved (0 = the guest cart was empty), so login.php can tell the customer.
+function cart_merge(PDO $pdo, int $user_id): int
 {
     if (empty($_SESSION['cart'])) {
-        return;
+        return 0;
     }
     $stmt = $pdo->prepare(
         'INSERT INTO cart_items (user_id, product_id, quantity) VALUES (?, ?, ?)
@@ -177,11 +178,48 @@ function cart_merge(PDO $pdo, int $user_id): void
     foreach ($_SESSION['cart'] as $product_id => $qty) {
         $stmt->execute([$user_id, $product_id, $qty, $qty]);
     }
+    $moved = array_sum($_SESSION['cart']);
     unset($_SESSION['cart']);   // the guest cart is in the database now
+    return $moved;
 }
 
 // How many pieces are in the cart, e.g. 2 mice + 1 keyboard = 3 (for "Cart (3)" in the navbar)
 function cart_count(PDO $pdo): int
 {
     return array_sum(cart_get($pdo));
+}
+
+// ---------- Coupon ----------
+// Check a coupon code against the cart subtotal.
+// Returns ['discount' => the amount off, 'error' => a message], and 'error' is '' when the coupon is OK.
+// It is called every time the cart is shown (and again at checkout), because the cart, the date
+// or the coupon itself may have changed since the customer typed the code.
+function coupon_check(PDO $pdo, string $code, float $subtotal): array
+{
+    // expires_at < NOW() is done by the database, so PHP and MySQL never disagree about the time
+    $stmt = $pdo->prepare(
+        'SELECT discount_type, discount_value, min_order, is_active, expires_at < NOW() AS is_expired
+         FROM coupons
+         WHERE code = ?'
+    );
+    $stmt->execute([$code]);
+    $coupon = $stmt->fetch();
+
+    if (!$coupon || !$coupon['is_active']) {
+        return ['discount' => 0, 'error' => 'This coupon code is not valid.'];
+    }
+    if ($coupon['is_expired']) {
+        return ['discount' => 0, 'error' => 'This coupon has expired.'];
+    }
+    if ($subtotal < $coupon['min_order']) {
+        return ['discount' => 0, 'error' => 'This coupon needs an order of at least ' . $coupon['min_order'] . ' ' . CURRENCY . '.'];
+    }
+
+    if ($coupon['discount_type'] === 'percent') {
+        $discount = $subtotal * $coupon['discount_value'] / 100;   // 10% of 144.00 = 14.40
+    } else {
+        $discount = (float) $coupon['discount_value'];             // fixed: 5 JD off
+    }
+    $discount = min(round($discount, 2), $subtotal);   // never more than the order itself
+    return ['discount' => $discount, 'error' => ''];
 }

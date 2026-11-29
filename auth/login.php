@@ -48,11 +48,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['user_name'] = $user['full_name'];
             $_SESSION['user_role'] = $user['role'];
 
-            // Move the guest cart (session) into this user's saved cart (database)
-            cart_merge($pdo, $_SESSION['user_id']);
-            
+                       // Move the guest cart (session) into this user's saved cart (database)
+            $moved = cart_merge($pdo, $_SESSION['user_id']);
+
+            // Tell the customer about the moved items, so the merge is never a surprise
+            $message = 'Welcome back, ' . $user['full_name'] . '!';
+            if ($moved > 0) {
+                $message .= ' We added ' . $moved . ($moved === 1 ? ' item' : ' items') . ' from before you logged in to your cart.';
+            }
+
             // Admins go to the dashboard, customers to the home page
-            set_flash('success', 'Welcome back, ' . $user['full_name'] . '!');
+            set_flash('success', $message);
             redirect($user['role'] === 'admin' ? 'admin/index.php' : 'index.php');
         }
     }

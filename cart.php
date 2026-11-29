@@ -10,7 +10,24 @@ require_once __DIR__ . '/includes/functions.php';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
 
-    $action     = $_POST['action'] ?? '';
+    $action = $_POST['action'] ?? '';
+
+    // The coupon forms don't need a product, so they are handled first
+    if ($action === 'apply_coupon') {
+        $code = strtoupper(trim($_POST['coupon_code'] ?? ''));   // "save10" -> "SAVE10"
+        if ($code === '') {
+            set_flash('danger', 'Please enter a coupon code.');
+        } else {
+            $_SESSION['coupon'] = $code;   // only the code is saved; it is checked below on every visit
+        }
+        redirect('cart.php');
+    }
+    if ($action === 'remove_coupon') {
+        unset($_SESSION['coupon']);
+        set_flash('success', 'The coupon was removed.');
+        redirect('cart.php');
+    }
+
     $product_id = filter_var($_POST['product_id'] ?? '', FILTER_VALIDATE_INT);
     $qty        = filter_var($_POST['quantity'] ?? '', FILTER_VALIDATE_INT);
 
@@ -116,6 +133,23 @@ if ($cart) {
     }
 }
 
+// The coupon: checked again on every visit (the cart, the date or the coupon may have changed)
+$coupon_code  = $_SESSION['coupon'] ?? '';
+$coupon_error = '';
+$discount     = 0;
+
+if ($coupon_code !== '' && $items) {
+    $check = coupon_check($pdo, $coupon_code, $subtotal);
+    if ($check['error'] !== '') {
+        $coupon_error = $check['error'];   // show why, then forget the code
+        unset($_SESSION['coupon']);
+        $coupon_code = '';
+    } else {
+        $discount = $check['discount'];
+    }
+}
+$total = $subtotal - $discount;
+
 $page_title = 'Your cart';
 require __DIR__ . '/includes/header.php';
 ?>
@@ -185,10 +219,43 @@ require __DIR__ . '/includes/header.php';
         <div class="col-md-5 col-lg-4">
             <div class="card">
                 <div class="card-body">
-                    <!-- COUPON PART B GOES HERE -->
-                    <div class="d-flex justify-content-between fs-5">
+                    <!-- Coupon: the code + Remove when one is applied, otherwise the form -->
+                    <?php if ($coupon_code !== ''): ?>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <span>Coupon <span class="badge text-bg-success"><?= e($coupon_code) ?></span></span>
+                            <form method="POST">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="remove_coupon">
+                                <button type="submit" class="btn btn-link btn-sm text-danger p-0">Remove</button>
+                            </form>
+                        </div>
+                    <?php else: ?>
+                        <form method="POST" class="d-flex gap-2 mb-2">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="apply_coupon">
+                            <input type="text" name="coupon_code" class="form-control form-control-sm" placeholder="Coupon code"
+                                maxlength="50" aria-label="Coupon code" required>
+                            <button type="submit" class="btn btn-sm btn-outline-dark">Apply</button>
+                        </form>
+                        <?php if ($coupon_error !== ''): ?>
+                            <p class="small text-danger mb-2"><?= e($coupon_error) ?></p>
+                        <?php endif; ?>
+                    <?php endif; ?>
+
+                    <!-- Totals -->
+                    <div class="d-flex justify-content-between border-top pt-2">
                         <span>Subtotal</span>
-                        <strong><?= number_format($subtotal, 2) ?> <?= CURRENCY ?></strong>
+                        <span><?= number_format($subtotal, 2) ?> <?= CURRENCY ?></span>
+                    </div>
+                    <?php if ($discount > 0): ?>
+                        <div class="d-flex justify-content-between text-success">
+                            <span>Discount</span>
+                            <span>-<?= number_format($discount, 2) ?> <?= CURRENCY ?></span>
+                        </div>
+                    <?php endif; ?>
+                    <div class="d-flex justify-content-between fs-5 mt-1">
+                        <strong>Total</strong>
+                        <strong><?= number_format($total, 2) ?> <?= CURRENCY ?></strong>
                     </div>
                     <a href="<?= BASE_URL ?>checkout.php" class="btn btn-dark w-100 mt-3">Checkout</a>
                     <a href="<?= BASE_URL ?>shop.php" class="btn btn-link w-100">Continue shopping</a>
