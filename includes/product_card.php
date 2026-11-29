@@ -1,0 +1,56 @@
+<?php
+// includes/product_card.php
+// One product card. The page sets $product before each require, inside a foreach loop.
+// $product needs: id, name, slug, price, discount_price, stock_qty, image_url, category_name
+
+/** @var array $product */
+
+// Percent off for the red badge, e.g. 149 -> 129 = 13
+$percent_off = 0;
+if ($product['discount_price'] !== null) {
+    $percent_off = (int) round(($product['price'] - $product['discount_price']) / $product['price'] * 100);
+}
+
+$product_url = BASE_URL . 'product.php?slug=' . $product['slug'];
+?>
+<div class="col-6 col-md-3">
+    <div class="card h-100">
+        <!-- Image with the category (left) and discount (right) badges on top -->
+        <a href="<?= e($product_url) ?>" class="position-relative d-block text-decoration-none">
+            <?php if ($product['image_url']): ?>
+                <img src="<?= e(UPLOAD_URL . $product['image_url']) ?>" class="card-img-top" alt="<?= e($product['name']) ?>"
+                     style="height: 180px; object-fit: cover;">
+            <?php else: ?>
+                <div class="card-img-top bg-light text-muted d-flex align-items-center justify-content-center" style="height: 180px;">No image</div>
+            <?php endif; ?>
+            <span class="badge text-bg-dark position-absolute top-0 start-0 m-2"><?= e($product['category_name']) ?></span>
+            <?php if ($percent_off > 0): ?>
+                <span class="badge text-bg-danger position-absolute top-0 end-0 m-2">-<?= $percent_off ?>%</span>
+            <?php endif; ?>
+        </a>
+
+        <div class="card-body d-flex flex-column">
+            <h3 class="h6 card-title">
+                <a href="<?= e($product_url) ?>" class="text-decoration-none text-dark"><?= e($product['name']) ?></a>
+            </h3>
+
+            <!-- Price (left) and stock (right) -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center column-gap-2 mt-auto">                <span>
+                    <?php if ($product['discount_price'] !== null): ?>
+                        <del class="text-muted small"><?= e($product['price']) ?></del>
+                        <strong><?= e($product['discount_price']) ?> <?= CURRENCY ?></strong>
+                    <?php else: ?>
+                        <strong><?= e($product['price']) ?> <?= CURRENCY ?></strong>
+                    <?php endif; ?>
+                </span>
+                <?php if ($product['stock_qty'] == 0): ?>
+                    <span class="small text-danger">Out of stock</span>
+                <?php elseif ($product['stock_qty'] <= LOW_STOCK_LIMIT): ?>
+                    <span class="small text-warning-emphasis">Low stock</span>
+                <?php else: ?>
+                    <span class="small text-success">In stock</span>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+</div>
