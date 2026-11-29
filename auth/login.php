@@ -48,6 +48,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['user_name'] = $user['full_name'];
             $_SESSION['user_role'] = $user['role'];
 
+            // Move the guest cart (session) into this user's saved cart (database)
+            cart_merge($pdo, $_SESSION['user_id']);
+            
             // Admins go to the dashboard, customers to the home page
             set_flash('success', 'Welcome back, ' . $user['full_name'] . '!');
             redirect($user['role'] === 'admin' ? 'admin/index.php' : 'index.php');

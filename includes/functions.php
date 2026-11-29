@@ -120,3 +120,68 @@ function delete_image(?string $path): void
         unlink(UPLOAD_PATH . $path);
     }
 }
+
+
+// ---------- Cart ----------
+// The cart is a list [product_id => quantity], e.g. [5 => 2, 1 => 1].
+// It lives in 2 places: guests -> the session ($_SESSION['cart']), logged-in users -> the cart_items table.
+// Only ids and amounts are saved, never prices: prices are always read fresh from the products table.
+// These functions take $pdo as a parameter, because a function can't see the page's variables.
+
+// Read the cart as [product_id => quantity]
+function cart_get(PDO $pdo): array
+{
+    if (isset($_SESSION['user_id'])) {
+        $stmt = $pdo->prepare('SELECT product_id, quantity FROM cart_items WHERE user_id = ?');
+        $stmt->execute([$_SESSION['user_id']]);
+        return $stmt->fetchAll(PDO::FETCH_KEY_PAIR);   // 2 columns -> [first => second], e.g. [5 => 2]
+    }
+    return $_SESSION['cart'] ?? [];
+}
+
+// Set the amount of one product in the cart (0 removes it)
+function cart_set(PDO $pdo, int $product_id, int $qty): void
+{
+    if (isset($_SESSION['user_id'])) {
+        if ($qty > 0) {
+            // A new row, or, when this user already has this product (the UNIQUE key), change its amount
+            $stmt = $pdo->prepare(
+                'INSERT INTO cart_items (user_id, product_id, quantity) VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE quantity = ?'
+            );
+            $stmt->execute([$_SESSION['user_id'], $product_id, $qty, $qty]);
+        } else {
+            $stmt = $pdo->prepare('DELETE FROM cart_items WHERE user_id = ? AND product_id = ?');
+            $stmt->execute([$_SESSION['user_id'], $product_id]);
+        }
+        return;
+    }
+
+    if ($qty > 0) {
+        $_SESSION['cart'][$product_id] = $qty;
+    } else {
+        unset($_SESSION['cart'][$product_id]);
+    }
+}
+
+// After login: move the guest cart into the user's saved cart (same product -> the amounts are added)
+function cart_merge(PDO $pdo, int $user_id): void
+{
+    if (empty($_SESSION['cart'])) {
+        return;
+    }
+    $stmt = $pdo->prepare(
+        'INSERT INTO cart_items (user_id, product_id, quantity) VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE quantity = quantity + ?'
+    );
+    foreach ($_SESSION['cart'] as $product_id => $qty) {
+        $stmt->execute([$user_id, $product_id, $qty, $qty]);
+    }
+    unset($_SESSION['cart']);   // the guest cart is in the database now
+}
+
+// How many pieces are in the cart, e.g. 2 mice + 1 keyboard = 3 (for "Cart (3)" in the navbar)
+function cart_count(PDO $pdo): int
+{
+    return array_sum(cart_get($pdo));
+}

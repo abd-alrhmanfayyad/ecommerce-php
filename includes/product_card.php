@@ -35,8 +35,8 @@ $product_url = BASE_URL . 'product.php?slug=' . $product['slug'];
             </h3>
 
             <!-- Price (left) and stock (right) -->
-            <div class="d-flex flex-wrap justify-content-between align-items-center column-gap-2 mt-auto">         
-                       <span>
+            <div class="d-flex flex-wrap justify-content-between align-items-center column-gap-2 mt-auto">
+                <span>
                     <?php if ($product['discount_price'] !== null): ?>
                         <del class="text-muted small"><?= e($product['price']) ?></del>
                         <strong><?= e($product['discount_price']) ?> <?= CURRENCY ?></strong>
@@ -52,6 +52,18 @@ $product_url = BASE_URL . 'product.php?slug=' . $product['slug'];
                     <span class="small text-success">In stock</span>
                 <?php endif; ?>
             </div>
+
+            <!-- Add to cart: 1 piece, sent to cart.php (no amount box on the card) -->
+            <?php if ($product['stock_qty'] > 0): ?>
+                <form method="POST" action="<?= BASE_URL ?>cart.php" class="mt-2">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="add">
+                    <input type="hidden" name="product_id" value="<?= $product['id'] ?>">
+                    <button type="submit" class="btn btn-dark btn-sm w-100">Add to cart</button>
+                </form>
+            <?php else: ?>
+                <button type="button" class="btn btn-secondary btn-sm w-100 mt-2" disabled>Out of stock</button>
+            <?php endif; ?>
         </div>
     </div>
 </div>

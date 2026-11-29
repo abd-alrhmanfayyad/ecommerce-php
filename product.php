@@ -145,6 +145,20 @@ require __DIR__ . '/includes/header.php';
                 <?php endif; ?>
             </p>
 
+            <!-- Add to cart (sent to cart.php). The amount can't be more than the stock -->
+            <?php if ($product['stock_qty'] > 0): ?>
+                <form method="POST" action="<?= BASE_URL ?>cart.php" class="d-flex gap-2 mb-4" style="max-width: 300px;">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="add">
+                    <input type="hidden" name="product_id" value="<?= $product['id'] ?>">
+                    <input type="number" name="quantity" value="1" min="1" max="<?= $product['stock_qty'] ?>"
+                        class="form-control" style="width: 80px;" aria-label="Quantity" required>
+                    <button type="submit" class="btn btn-dark flex-grow-1">Add to cart</button>
+                </form>
+            <?php else: ?>
+                <button type="button" class="btn btn-secondary mb-4" disabled>Out of stock</button>
+            <?php endif; ?>
+            
             <h2 class="h6">Description</h2>
             <?php if ($product['description']): ?>
                 <!-- e() first, THEN turn new lines into <br> tags (so the <br> tags are not escaped) -->
