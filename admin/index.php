@@ -9,6 +9,7 @@ require_once __DIR__ . '/../includes/auth_guard.php';   // admins only
 
 $page_title = 'Admin';
 require __DIR__ . '/../includes/header.php';
+require __DIR__ . '/../includes/admin_nav.php';
 ?>
 <h1>Admin dashboard</h1>
 <p class="text-muted">Coming soon.</p>

@@ -159,6 +159,7 @@ $categories = $stmt->fetchAll();
 
 $page_title = 'Categories';
 require __DIR__ . '/../includes/header.php';
+require __DIR__ . '/../includes/admin_nav.php';
 ?>
 <h1 class="h3 mb-4">Categories</h1>
 
