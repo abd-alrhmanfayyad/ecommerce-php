@@ -6,6 +6,7 @@ $admin_tabs = [
     'index.php'      => 'Dashboard',
     'products.php'   => 'Products',
     'categories.php' => 'Categories',
+    'orders.php'     => 'Orders',
 ];
 
 // File name of the page that is open now, e.g. 'products.php' (without ?edit=5)
@@ -15,7 +16,7 @@ $current_page = basename($_SERVER['SCRIPT_NAME']);
     <?php foreach ($admin_tabs as $file => $label): ?>
         <li class="nav-item">
             <a class="nav-link <?= $file === $current_page ? 'active' : '' ?>"
-               href="<?= BASE_URL ?>admin/<?= $file ?>"><?= e($label) ?></a>
+                href="<?= BASE_URL ?>admin/<?= $file ?>"><?= e($label) ?></a>
         </li>
     <?php endforeach; ?>
 </ul>

@@ -17,4 +17,21 @@ define('LOW_STOCK_LIMIT', 5);
 define('MAX_UPLOAD_SIZE', 2 * 1024 * 1024);                         
 define('ALLOWED_IMAGE_TYPES', ['image/jpeg', 'image/png', 'image/webp']);
 define('UPLOAD_PATH', ROOT_PATH . 'assets/uploads/');                   
-define('UPLOAD_URL',   BASE_URL. 'assets/uploads/');                  
+define('UPLOAD_URL',   BASE_URL. 'assets/uploads/'); 
+                 
+// Orders: the 5 statuses (the same as the ENUM in the orders table) => their Bootstrap colour.
+// ONE copy for every page (orders.php, admin/orders.php, admin/invoice.php),
+// and admin/orders.php also uses it to check that a status is real.
+define('ORDER_STATUS_COLORS', [
+    'pending'    => 'warning',
+    'processing' => 'info',
+    'shipped'    => 'primary',
+    'delivered'  => 'success',
+    'cancelled'  => 'secondary',
+]);
+
+// Payment methods (the same as the ENUM) => the name people read
+define('PAYMENT_NAMES', [
+    'cod'  => 'Cash on delivery',
+    'card' => 'Card (simulated)',
+]);

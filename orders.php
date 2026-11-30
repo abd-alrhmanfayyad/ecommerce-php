@@ -13,16 +13,6 @@ if (!isset($_SESSION['user_id'])) {
     redirect('auth/login.php');
 }
 
-// Bootstrap colour for each status, and a readable name for each payment method
-$status_colors = [
-    'pending'    => 'warning',
-    'processing' => 'info',
-    'shipped'    => 'primary',
-    'delivered'  => 'success',
-    'cancelled'  => 'secondary',
-];
-$payment_names = ['cod' => 'Cash on delivery', 'card' => 'Card (simulated)'];
-
 // One order: ?id=5, but ONLY when it belongs to this customer ("AND user_id = ?").
 // Without that check, Ahmad could change the number in the address bar and read other people's orders.
 $order       = null;
@@ -78,10 +68,10 @@ require __DIR__ . '/includes/header.php';
     <a href="<?= BASE_URL ?>orders.php" class="btn btn-link px-0 mb-2">&larr; Back to my orders</a>
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
         <h1 class="h3 mb-0">Order <?= e($order['order_number']) ?></h1>
-        <span class="badge text-bg-<?= $status_colors[$order['status']] ?>"><?= e(ucfirst($order['status'])) ?></span>
+        <span class="badge text-bg-<?= ORDER_STATUS_COLORS[$order['status']] ?>"><?= e(ucfirst($order['status'])) ?></span>
     </div>
     <p class="text-muted">
-        Placed on <?= e(date('d M Y, H:i', strtotime($order['created_at']))) ?> · <?= e($payment_names[$order['payment_method']]) ?>
+        Placed on <?= e(date('d M Y, H:i', strtotime($order['created_at']))) ?> · <?= e(PAYMENT_NAMES[$order['payment_method']]) ?>
     </p>
 
     <div class="row g-4">
@@ -168,8 +158,8 @@ require __DIR__ . '/includes/header.php';
                             <td class="text-nowrap"><?= e(date('d M Y', strtotime($row['created_at']))) ?></td>
                             <td><?= $row['item_count'] ?></td>
                             <td class="text-nowrap"><?= e($row['total_amount']) ?> <?= CURRENCY ?></td>
-                            <td><?= e($payment_names[$row['payment_method']]) ?></td>
-                            <td><span class="badge text-bg-<?= $status_colors[$row['status']] ?>"><?= e(ucfirst($row['status'])) ?></span></td>
+                            <td><?= e(PAYMENT_NAMES[$row['payment_method']]) ?></td>
+                            <td><span class="badge text-bg-<?= ORDER_STATUS_COLORS[$row['status']] ?>"><?= e(ucfirst($row['status'])) ?></span></td>
                             <td class="text-end"><a href="<?= BASE_URL ?>orders.php?id=<?= $row['id'] ?>" class="btn btn-sm btn-outline-dark">View</a></td>
                         </tr>
                     <?php endforeach; ?>
