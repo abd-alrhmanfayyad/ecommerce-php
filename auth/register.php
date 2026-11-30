@@ -111,7 +111,7 @@ require __DIR__ . '/../includes/header.php';
                     minlength="8" required>
             </div>
 
-            <button type="submit" class="btn btn-dark w-100">Register</button>
+            <button type="submit" class="btn btn-primary w-100">Register</button>
         </form>
 
         <p class="mt-3 text-center">

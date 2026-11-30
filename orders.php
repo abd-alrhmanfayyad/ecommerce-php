@@ -135,7 +135,7 @@ require __DIR__ . '/includes/header.php';
     <?php if (!$orders): ?>
         <div class="text-center py-5">
             <p class="text-muted">You have no orders yet.</p>
-            <a href="<?= BASE_URL ?>shop.php" class="btn btn-dark">Go to the shop</a>
+            <a href="<?= BASE_URL ?>shop.php" class="btn btn-primary">Go to the shop</a>
         </div>
     <?php else: ?>
         <div class="table-responsive">

@@ -1,7 +1,12 @@
 <?php
-// Admin menu (tabs). Every admin page requires this file right after header.php.
+// includes/admin_nav.php
+// Admin layout (like Figure 2): a dark sidebar on the left + a top bar, then it opens <main>.
+// Every admin page requires this file right after header.php (header.php skips the store navbar
+// on admin pages). footer.php closes the divs opened here.
 
-// Admin pages: file name => tab label. Add Users and Coupons here when they are built.
+/** @var ?array $flash  set in header.php */
+
+// Admin pages: file name => menu label. Add Users and Coupons here when they are built.
 $admin_tabs = [
     'index.php'      => 'Dashboard',
     'products.php'   => 'Products',
@@ -12,11 +17,40 @@ $admin_tabs = [
 // File name of the page that is open now, e.g. 'products.php' (without ?edit=5)
 $current_page = basename($_SERVER['SCRIPT_NAME']);
 ?>
-<ul class="nav nav-tabs mb-4">
-    <?php foreach ($admin_tabs as $file => $label): ?>
-        <li class="nav-item">
-            <a class="nav-link <?= $file === $current_page ? 'active' : '' ?>"
-                href="<?= BASE_URL ?>admin/<?= $file ?>"><?= e($label) ?></a>
-        </li>
-    <?php endforeach; ?>
-</ul>
+<div class="admin-layout d-md-flex flex-grow-1">
+    <!-- Sidebar: on phones it sits on top, from tablets up it is on the left -->
+    <aside class="admin-sidebar bg-dark text-white p-3">
+        <div class="mb-3">
+            <div class="label-accent">Admin panel</div>
+            <div class="fw-bold"><?= e(SITE_NAME) ?></div>
+        </div>
+
+        <nav class="nav flex-md-column gap-1">
+            <?php foreach ($admin_tabs as $file => $label): ?>
+                <a class="nav-link <?= $file === $current_page ? 'active' : '' ?>"
+                   href="<?= BASE_URL ?>admin/<?= $file ?>"><?= e($label) ?></a>
+            <?php endforeach; ?>
+        </nav>
+
+        <hr class="border-secondary">
+
+        <nav class="nav flex-md-column gap-1">
+            <a class="nav-link" href="<?= BASE_URL ?>index.php">View store</a>
+            <form method="POST" action="<?= BASE_URL ?>auth/logout.php">
+                <?= csrf_field() ?>
+                <button type="submit" class="nav-link w-100 text-start">Logout</button>
+            </form>
+        </nav>
+    </aside>
+
+    <!-- Right side: top bar + the page itself -->
+    <div class="admin-content flex-grow-1">
+        <div class="bg-white border-bottom px-4 py-3 d-flex justify-content-between align-items-center">
+            <span class="text-muted small">Admin / <?= e($admin_tabs[$current_page] ?? 'Admin') ?></span>
+            <span class="small">Admin: <strong><?= e($_SESSION['user_name']) ?></strong></span>
+        </div>
+
+        <main class="p-4">
+        <?php if ($flash): ?>
+            <div class="alert alert-<?= e($flash['type']) ?>"><?= e($flash['message']) ?></div>
+        <?php endif; ?>

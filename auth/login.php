@@ -97,7 +97,7 @@ require __DIR__ . '/../includes/header.php';
                 <input type="password" id="password" name="password" class="form-control" required>
             </div>
 
-            <button type="submit" class="btn btn-dark w-100">Log in</button>
+            <button type="submit" class="btn btn-primary w-100">Log in</button>
         </form>
 
         <p class="mt-3 text-center">

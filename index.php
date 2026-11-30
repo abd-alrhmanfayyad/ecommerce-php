@@ -83,24 +83,25 @@ $page_title = 'Home';
 require __DIR__ . '/includes/header.php';
 ?>
 
-<!-- Hero banner -->
-<div class="bg-dark text-white rounded-3 p-4 p-md-5 mb-4">
+<!-- Hero banner (like Figure 1): small orange label, big title, orange button; featured product on the right -->
+<div class="bg-dark text-white rounded-4 p-4 p-md-5 mb-4">
     <div class="row align-items-center g-4">
         <div class="col-md-7">
-            <h1 class="display-6">Welcome to <?= e(SITE_NAME) ?></h1>
-            <p class="lead">Tech and accessories, delivered to your door.</p>
-            <a href="<?= BASE_URL ?>shop.php" class="btn btn-warning">Shop now</a>
+            <div class="label-accent mb-2">Tech and accessories</div>
+            <h1 class="display-5 fw-bold">Welcome to <?= e(SITE_NAME) ?></h1>
+            <p class="lead text-white-50 mb-4">Keyboards, headphones and desk gear, delivered to your door.</p>
+            <a href="<?= BASE_URL ?>shop.php" class="btn btn-primary btn-lg">Shop collection</a>
         </div>
         <?php if ($hero): ?>
             <div class="col-md-5">
                 <a href="<?= BASE_URL ?>product.php?slug=<?= e($hero['slug']) ?>"
-                   class="d-flex align-items-center gap-3 bg-secondary bg-opacity-25 rounded-3 p-3 text-white text-decoration-none">
+                   class="hero-product d-flex align-items-center gap-3 rounded-4 p-3 text-white text-decoration-none">
                     <?php if ($hero['image_url']): ?>
                         <img src="<?= e(UPLOAD_URL . $hero['image_url']) ?>" alt="<?= e($hero['name']) ?>"
-                             width="120" height="120" class="rounded bg-white" style="object-fit: cover;">
+                             width="140" height="140" class="rounded-3 bg-white" style="object-fit: cover;">
                     <?php endif; ?>
                     <div>
-                        <div class="small text-warning">Featured</div>
+                        <div class="label-accent mb-1">Featured</div>
                         <div class="h5 mb-1"><?= e($hero['name']) ?></div>
                         <?php if ($hero['discount_price'] !== null): ?>
                             <del class="text-white-50"><?= e($hero['price']) ?></del>
@@ -120,8 +121,20 @@ require __DIR__ . '/includes/header.php';
     <div class="alert alert-warning text-center mb-4"><?= e($promo_text) ?></div>
 <?php endif; ?>
 
-<!-- Featured products -->
-<h2 class="h4 mb-3">Featured products</h2>
+<!-- Featured products, with category chips on the right (like Figure 1).
+     Each chip opens the shop filtered by that category. -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h2 class="h4 mb-0">Featured products</h2>
+    <?php if ($top_categories): ?>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="<?= BASE_URL ?>shop.php" class="btn btn-sm btn-outline-dark rounded-pill">All</a>
+            <?php foreach ($top_categories as $category): ?>
+                <a href="<?= BASE_URL ?>shop.php?category=<?= e($category['slug']) ?>"
+                   class="btn btn-sm btn-outline-dark rounded-pill"><?= e($category['name']) ?></a>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
+</div>
 <?php if ($featured): ?>
     <div class="row g-3 mb-5">
         <?php foreach ($featured as $product): ?>
@@ -139,7 +152,7 @@ require __DIR__ . '/includes/header.php';
         <?php foreach ($top_categories as $category): ?>
             <div class="col-6 col-md-3">
                 <a href="<?= BASE_URL ?>shop.php?category=<?= e($category['slug']) ?>"
-                   class="card h-100 text-center text-decoration-none text-dark">
+                   class="card h-100 store-card text-center text-decoration-none text-dark">
                     <?php if ($category['image_url']): ?>
                         <img src="<?= e(UPLOAD_URL . $category['image_url']) ?>" class="card-img-top" alt="<?= e($category['name']) ?>"
                              style="height: 120px; object-fit: cover;">

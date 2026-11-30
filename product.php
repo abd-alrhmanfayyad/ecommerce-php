@@ -68,7 +68,7 @@ require __DIR__ . '/includes/header.php';
     <div class="text-center py-5">
         <h1 class="h3">Product not found</h1>
         <p class="text-muted">This product doesn't exist or was removed.</p>
-        <a href="<?= BASE_URL ?>shop.php" class="btn btn-dark">Back to the shop</a>
+        <a href="<?= BASE_URL ?>shop.php" class="btn btn-primary">Back to the shop</a>
     </div>
 <?php else: ?>
     <!-- Breadcrumb: Home / Shop / Category / Product -->
@@ -153,12 +153,12 @@ require __DIR__ . '/includes/header.php';
                     <input type="hidden" name="product_id" value="<?= $product['id'] ?>">
                     <input type="number" name="quantity" value="1" min="1" max="<?= $product['stock_qty'] ?>"
                         class="form-control" style="width: 80px;" aria-label="Quantity" required>
-                    <button type="submit" class="btn btn-dark flex-grow-1">Add to cart</button>
+                    <button type="submit" class="btn btn-primary flex-grow-1">Add to cart</button>
                 </form>
             <?php else: ?>
                 <button type="button" class="btn btn-secondary mb-4" disabled>Out of stock</button>
             <?php endif; ?>
-            
+
             <h2 class="h6">Description</h2>
             <?php if ($product['description']): ?>
                 <!-- e() first, THEN turn new lines into <br> tags (so the <br> tags are not escaped) -->

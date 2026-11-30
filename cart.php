@@ -162,7 +162,7 @@ require __DIR__ . '/includes/header.php';
 <?php if (!$items): ?>
     <div class="text-center py-5">
         <p class="text-muted">Your cart is empty.</p>
-        <a href="<?= BASE_URL ?>shop.php" class="btn btn-dark">Go to the shop</a>
+        <a href="<?= BASE_URL ?>shop.php" class="btn btn-primary">Go to the shop</a>
     </div>
 <?php else: ?>
     <div class="table-responsive">
@@ -257,7 +257,7 @@ require __DIR__ . '/includes/header.php';
                         <strong>Total</strong>
                         <strong><?= number_format($total, 2) ?> <?= CURRENCY ?></strong>
                     </div>
-                    <a href="<?= BASE_URL ?>checkout.php" class="btn btn-dark w-100 mt-3">Checkout</a>
+                    <a href="<?= BASE_URL ?>checkout.php" class="btn btn-primary w-100 mt-3">Checkout</a>
                     <a href="<?= BASE_URL ?>shop.php" class="btn btn-link w-100">Continue shopping</a>
                 </div>
             </div>

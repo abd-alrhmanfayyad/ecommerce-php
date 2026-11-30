@@ -264,7 +264,7 @@ require __DIR__ . '/includes/header.php';
                     </div>
                 </div>
 
-                <button type="submit" class="btn btn-dark w-100">Place order (<?= number_format($total, 2) ?> <?= CURRENCY ?>)</button>
+                <button type="submit" class="btn btn-primary w-100">Place order (<?= number_format($total, 2) ?> <?= CURRENCY ?>)</button>
                 <a href="<?= BASE_URL ?>cart.php" class="btn btn-link w-100">Back to the cart</a>
             </div>
         </form>
