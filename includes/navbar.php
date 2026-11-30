@@ -1,6 +1,7 @@
 <?php
 // includes/navbar.php
 // The top menu. header.php loads it, so it can use the page's $pdo (for the cart count).
+
 /** @var PDO $pdo */
 ?>
 <nav class="navbar navbar-expand navbar-dark bg-dark">
@@ -11,6 +12,7 @@
             <a class="nav-link" href="<?= BASE_URL ?>cart.php">Cart (<?= cart_count($pdo) ?>)</a>
 
             <?php if (isset($_SESSION['user_id'])): ?>
+                <a class="nav-link" href="<?= BASE_URL ?>orders.php">My orders</a>
                 <?php if ($_SESSION['user_role'] === 'admin'): ?>
                     <a class="nav-link" href="<?= BASE_URL ?>admin/index.php">Admin</a>
                 <?php endif; ?>

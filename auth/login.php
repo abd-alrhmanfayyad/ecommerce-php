@@ -57,9 +57,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $message .= ' We added ' . $moved . ($moved === 1 ? ' item' : ' items') . ' from before you logged in to your cart.';
             }
 
-            // Admins go to the dashboard, customers to the home page
-            set_flash('success', $message);
-            redirect($user['role'] === 'admin' ? 'admin/index.php' : 'index.php');
+             set_flash('success', $message);
+
+            // Back to the page that asked for the login (e.g. checkout.php), otherwise:
+            // admins go to the dashboard, customers to the home page
+            $next = $_SESSION['after_login'] ?? ($user['role'] === 'admin' ? 'admin/index.php' : 'index.php');
+            unset($_SESSION['after_login']);
+            redirect($next);
         }
     }
 }
