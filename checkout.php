@@ -69,7 +69,13 @@ $total = round($subtotal - $discount, 2);
 // The form starts with the phone number from the customer's account
 $stmt = $pdo->prepare('SELECT phone FROM users WHERE id = ?');
 $stmt->execute([$_SESSION['user_id']]);
-$old    = ['address' => '', 'phone' => (string) $stmt->fetchColumn(), 'payment_method' => 'cod'];
+$old    = [
+    'address'        => '',
+    'phone'          => (string) $stmt->fetchColumn(),
+    'payment_method' => 'cod',
+    'card_name'      => '',
+    'card_expiry'    => '',
+];
 $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -90,6 +96,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (!in_array($old['payment_method'], ['cod', 'card'], true)) {   // never trust the radio buttons
         $errors[] = 'Please choose a payment method.';
+    }
+
+    // Simulated card: check the details, but NEVER save them (only 'card' goes into the order).
+    // The card number and CVC are not even sent back into the form when there is an error.
+    if ($old['payment_method'] === 'card') {
+        $old['card_name']   = trim($_POST['card_name'] ?? '');
+        $old['card_expiry'] = trim($_POST['card_expiry'] ?? '');
+        $card_number        = preg_replace('/[\s-]+/', '', $_POST['card_number'] ?? '');   // "4242 4242 ..." -> "42424242..."
+        $card_cvc           = trim($_POST['card_cvc'] ?? '');
+
+        if ($old['card_name'] === '' || strlen($old['card_name']) > 100) {
+            $errors[] = 'Please enter the name on the card.';
+        }
+        if (!preg_match('/^\d{16}$/', $card_number)) {
+            $errors[] = 'The card number must have 16 digits.';
+        }
+        // MM/YY: $parts[1] = the month, $parts[2] = the year
+        if (!preg_match('/^(0[1-9]|1[0-2])\/(\d{2})$/', $old['card_expiry'], $parts)) {
+            $errors[] = 'Please enter the expiry date as MM/YY.';
+        } elseif ((2000 + (int) $parts[2]) * 100 + (int) $parts[1] < (int) date('Ym')) {
+            $errors[] = 'This card has expired.';   // e.g. 10/26 -> 202610, which is before 202611 (Nov 2026)
+        }
+        if (!preg_match('/^\d{3}$/', $card_cvc)) {
+            $errors[] = 'The CVC must have 3 digits.';
+        }
     }
 
     if (!$errors) {
@@ -205,6 +236,34 @@ require __DIR__ . '/includes/header.php';
                     <label class="form-check-label" for="pay_card">Card <span class="text-muted small">(simulated: no real card is charged)</span></label>
                 </div>
 
+                <!-- Card details: shown only when "Card" is chosen (the script at the bottom). Never saved. -->
+                <?php $is_card = $old['payment_method'] === 'card'; ?>
+                <div id="card-fields" class="border rounded p-3 mb-4 <?= $is_card ? '' : 'd-none' ?>">
+                    <p class="small text-muted mb-3">Test card: 4242 4242 4242 4242, any future date, any 3 digits. Card details are never saved.</p>
+                    <div class="mb-3">
+                        <label for="card_name" class="form-label">Name on card</label>
+                        <input type="text" id="card_name" name="card_name" class="form-control" value="<?= e($old['card_name']) ?>"
+                            maxlength="100" autocomplete="off" <?= $is_card ? 'required' : '' ?>>
+                    </div>
+                    <div class="mb-3">
+                        <label for="card_number" class="form-label">Card number</label>
+                        <input type="text" id="card_number" name="card_number" class="form-control" inputmode="numeric"
+                            maxlength="19" placeholder="4242 4242 4242 4242" autocomplete="off" <?= $is_card ? 'required' : '' ?>>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label for="card_expiry" class="form-label">Expiry</label>
+                            <input type="text" id="card_expiry" name="card_expiry" class="form-control" value="<?= e($old['card_expiry']) ?>"
+                                maxlength="5" placeholder="MM/YY" pattern="(0[1-9]|1[0-2])/[0-9]{2}" autocomplete="off" <?= $is_card ? 'required' : '' ?>>
+                        </div>
+                        <div class="col-6">
+                            <label for="card_cvc" class="form-label">CVC</label>
+                            <input type="text" id="card_cvc" name="card_cvc" class="form-control" inputmode="numeric"
+                                maxlength="3" placeholder="123" pattern="[0-9]{3}" autocomplete="off" <?= $is_card ? 'required' : '' ?>>
+                        </div>
+                    </div>
+                </div>
+
                 <button type="submit" class="btn btn-dark w-100">Place order (<?= number_format($total, 2) ?> <?= CURRENCY ?>)</button>
                 <a href="<?= BASE_URL ?>cart.php" class="btn btn-link w-100">Back to the cart</a>
             </div>
@@ -240,5 +299,19 @@ require __DIR__ . '/includes/header.php';
         </div>
     </div>
 </div>
+
+<script>
+    // Show the card fields only when "Card" is chosen, and make them required only then
+    const cardFields = document.getElementById('card-fields');
+    document.querySelectorAll('input[name="payment_method"]').forEach(function (radio) {
+        radio.addEventListener('change', function () {
+            const isCard = document.getElementById('pay_card').checked;
+            cardFields.classList.toggle('d-none', !isCard);
+            cardFields.querySelectorAll('input').forEach(function (input) {
+                input.required = isCard;
+            });
+        });
+    });
+</script>
 
 <?php require __DIR__ . '/includes/footer.php'; ?>
