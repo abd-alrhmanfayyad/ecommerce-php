@@ -24,6 +24,7 @@ $sorts = [
     'newest'     => 'p.id DESC',
     'price_asc'  => 'COALESCE(p.discount_price, p.price) ASC',
     'price_desc' => 'COALESCE(p.discount_price, p.price) DESC',
+    'rating'     => 'COALESCE(rv.avg_rating, 0) DESC, review_count DESC, p.id DESC',   // no reviews = 0, at the end
 ];
 $sort = $_GET['sort'] ?? 'newest';
 if (!isset($sorts[$sort])) {
@@ -73,9 +74,11 @@ $offset = ($page - 1) * PRODUCTS_PER_PAGE;   // page 1 skips 0, page 2 skips 8, 
 // Query 2: only the products of this page
 // (LIMIT ? and OFFSET ? work because EMULATE_PREPARES is false in database.php)
 $stmt = $pdo->prepare(
-    'SELECT p.id, p.name, p.slug, p.price, p.discount_price, p.stock_qty, p.image_url, c.name AS category_name
+    'SELECT p.id, p.name, p.slug, p.price, p.discount_price, p.stock_qty, p.image_url, c.name AS category_name,
+            rv.avg_rating, COALESCE(rv.review_count, 0) AS review_count
      FROM products p
      INNER JOIN categories c ON c.id = p.category_id
+     ' . REVIEW_STATS_JOIN . '
      WHERE ' . $sql_where . '
      ORDER BY ' . $sorts[$sort] . '
      LIMIT ? OFFSET ?'
@@ -127,6 +130,7 @@ require __DIR__ . '/includes/header.php';
                 <option value="newest" <?= $sort === 'newest' ? 'selected' : '' ?>>Newest</option>
                 <option value="price_asc" <?= $sort === 'price_asc' ? 'selected' : '' ?>>Price: low to high</option>
                 <option value="price_desc" <?= $sort === 'price_desc' ? 'selected' : '' ?>>Price: high to low</option>
+                <option value="rating" <?= $sort === 'rating' ? 'selected' : '' ?>>Best rated</option>
             </select>
         </div>
         <div class="col-6 col-md-3">

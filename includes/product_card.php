@@ -2,6 +2,7 @@
 // includes/product_card.php
 // One product card (like Figure 1). The page sets $product before each require, inside a foreach loop.
 // $product needs: id, name, slug, price, discount_price, stock_qty, image_url, category_name
+// (and avg_rating + review_count from REVIEW_STATS_JOIN, for the stars)
 
 /** @var array $product */
 
@@ -32,6 +33,14 @@ $product_url = BASE_URL . 'product.php?slug=' . $product['slug'];
             <h3 class="h6 card-title">
                 <a href="<?= e($product_url) ?>" class="text-decoration-none text-dark"><?= e($product['name']) ?></a>
             </h3>
+
+            <!-- Stars (only when the product has reviews) -->
+            <?php if (($product['review_count'] ?? 0) > 0): ?>
+                <div class="small mb-2">
+                    <span class="text-warning"><?= stars($product['avg_rating']) ?></span>
+                    <span class="text-muted">(<?= (int) $product['review_count'] ?>)</span>
+                </div>
+            <?php endif; ?>
 
             <!-- Price (left, orange) and stock label (right, colored) -->
             <div class="d-flex flex-wrap justify-content-between align-items-center column-gap-2 row-gap-1 mt-auto">

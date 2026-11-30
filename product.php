@@ -1,11 +1,81 @@
 <?php
 // product.php
 // One product, found by its slug: product.php?slug=usb-mouse
-// Shows the gallery, price, stock, description and related products.
+// Shows the gallery, price, stock, description, reviews and related products.
+// A customer who RECEIVED the product (a delivered order) can write, change or delete his review.
 
 require_once __DIR__ . '/config/constants.php';
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/functions.php';
+
+// Reviews: save (add or change) or delete MY review. The forms at the bottom send POST here.
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Security first
+    verify_csrf();
+
+    // Only logged-in customers write reviews
+    if (!isset($_SESSION['user_id'])) {
+        set_flash('danger', 'Please log in first.');
+        redirect('auth/login.php');
+    }
+
+    // Never trust the form: the product must be real and not deleted
+    $stmt = $pdo->prepare('SELECT id, slug FROM products WHERE id = ? AND deleted_at IS NULL');
+    $stmt->execute([(int) ($_POST['product_id'] ?? 0)]);
+    $reviewed = $stmt->fetch();
+    if (!$reviewed) {
+        set_flash('danger', 'Product not found.');
+        redirect('shop.php');
+    }
+    // Back to the same product, at the reviews part (the slug comes from the database, not the form)
+    $back = 'product.php?slug=' . $reviewed['slug'] . '#reviews';
+
+    $action = $_POST['action'] ?? '';
+
+    if ($action === 'delete_review') {
+        // user_id comes from the session, so a customer can only delete HIS OWN review
+        $stmt = $pdo->prepare('DELETE FROM reviews WHERE user_id = ? AND product_id = ?');
+        $stmt->execute([$_SESSION['user_id'], $reviewed['id']]);
+        set_flash('success', 'Your review was deleted.');
+        redirect($back);
+    }
+
+    if ($action === 'save_review') {
+        // Verified buyers only: he must have RECEIVED this product
+        if (!has_received_product($pdo, $_SESSION['user_id'], $reviewed['id'])) {
+            set_flash('danger', 'Only customers who received this product can review it.');
+            redirect($back);
+        }
+
+        // Validation: 1 to 5 stars, and an optional comment (max 1000 letters)
+        $rating  = filter_var($_POST['rating'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 5]]);
+        $comment = trim($_POST['comment'] ?? '');
+        if ($rating === false) {
+            set_flash('danger', 'Please choose 1 to 5 stars.');
+            redirect($back);
+        }
+        if (mb_strlen($comment) > 1000) {
+            set_flash('danger', 'Your comment is too long (max 1000 letters).');
+            redirect($back);
+        }
+
+        // One review per customer per product (UNIQUE in the database):
+        // the first time it is added (INSERT), after that the same row is changed (UPDATE)
+        $stmt = $pdo->prepare(
+            'INSERT INTO reviews (product_id, user_id, rating, comment)
+             VALUES (?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE rating = ?, comment = ?'
+        );
+        $comment = $comment === '' ? null : $comment;   // empty comment = NULL
+        $stmt->execute([$reviewed['id'], $_SESSION['user_id'], $rating, $comment, $rating, $comment]);
+
+        // rowCount(): 1 = a new row was added, 2 = the old row was changed, 0 = nothing changed
+        set_flash('success', $stmt->rowCount() === 1 ? 'Thanks! Your review was added.' : 'Your review was updated.');
+        redirect($back);
+    }
+
+    redirect($back);   // unknown action: just go back
+}
 
 // Find the product (deleted products count as "not found")
 $slug = trim($_GET['slug'] ?? '');
@@ -45,13 +115,41 @@ if (!$product) {
         $images[] = $row['image_url'];
     }
 
+    // Reviews: the average and the count (AVG is NULL when there are no reviews)
+    $stmt = $pdo->prepare('SELECT COUNT(*) AS review_count, AVG(rating) AS avg_rating FROM reviews WHERE product_id = ?');
+    $stmt->execute([$product['id']]);
+    $review_stats = $stmt->fetch();
+
+    // Reviews: the list, newest first, with the customer's name
+    $stmt = $pdo->prepare(
+        'SELECT r.rating, r.comment, r.created_at, u.full_name
+         FROM reviews r
+         INNER JOIN users u ON u.id = r.user_id
+         WHERE r.product_id = ?
+         ORDER BY r.created_at DESC, r.id DESC'
+    );
+    $stmt->execute([$product['id']]);
+    $reviews = $stmt->fetchAll();
+
+    // Can I review it? Do I have a review already? (only when logged in)
+    $can_review = false;
+    $my_review  = false;   // false = no review yet
+    if (isset($_SESSION['user_id'])) {
+        $can_review = has_received_product($pdo, $_SESSION['user_id'], $product['id']);
+        $stmt = $pdo->prepare('SELECT rating, comment FROM reviews WHERE user_id = ? AND product_id = ?');
+        $stmt->execute([$_SESSION['user_id'], $product['id']]);
+        $my_review = $stmt->fetch();
+    }
+
     // Related products: same category, but not this product.
     // (The HTML loop reuses the name $product, because the card reads $product.
     // That's fine: the main product is already shown by then.)
     $stmt = $pdo->prepare(
-        'SELECT p.id, p.name, p.slug, p.price, p.discount_price, p.stock_qty, p.image_url, c.name AS category_name
+        'SELECT p.id, p.name, p.slug, p.price, p.discount_price, p.stock_qty, p.image_url, c.name AS category_name,
+                rv.avg_rating, COALESCE(rv.review_count, 0) AS review_count
          FROM products p
          INNER JOIN categories c ON c.id = p.category_id
+         ' . REVIEW_STATS_JOIN . '
          WHERE p.category_id = ? AND p.id != ? AND p.deleted_at IS NULL
          ORDER BY p.id DESC
          LIMIT 4'
@@ -59,6 +157,9 @@ if (!$product) {
     $stmt->execute([$product['category_id'], $product['id']]);
     $related = $stmt->fetchAll();
 }
+
+// Words under the stars of the review form
+$rating_words = [5 => 'Excellent', 4 => 'Good', 3 => 'OK', 2 => 'Bad', 1 => 'Very bad'];
 
 require __DIR__ . '/includes/header.php';
 ?>
@@ -123,7 +224,19 @@ require __DIR__ . '/includes/header.php';
         <!-- Details -->
         <div class="col-md-6">
             <h1 class="h3"><?= e($product['name']) ?></h1>
-            <p class="text-muted small mb-3">SKU: <?= e($product['sku']) ?></p>
+            <p class="text-muted small mb-1">SKU: <?= e($product['sku']) ?></p>
+
+            <!-- Average stars under the name (a link down to the reviews) -->
+            <p class="mb-3">
+                <a href="#reviews" class="text-decoration-none">
+                    <?php if ($review_stats['review_count'] > 0): ?>
+                        <span class="text-warning"><?= stars($review_stats['avg_rating']) ?></span>
+                        <span class="small text-muted"><?= number_format($review_stats['avg_rating'], 1) ?> (<?= (int) $review_stats['review_count'] ?>)</span>
+                    <?php else: ?>
+                        <span class="small text-muted">No reviews yet</span>
+                    <?php endif; ?>
+                </a>
+            </p>
 
             <p class="fs-4 mb-2">
                 <?php if ($product['discount_price'] !== null): ?>
@@ -168,6 +281,89 @@ require __DIR__ . '/includes/header.php';
             <?php endif; ?>
         </div>
     </div>
+
+    <!-- Reviews: the list on the left, my review form on the right -->
+    <section id="reviews" class="mb-5">
+        <h2 class="h4 mb-3">Reviews</h2>
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <?php if ($reviews): ?>
+                    <p class="mb-3">
+                        <span class="text-warning fs-5"><?= stars($review_stats['avg_rating']) ?></span>
+                        <strong><?= number_format($review_stats['avg_rating'], 1) ?></strong> out of 5
+                        <span class="text-muted">(<?= count($reviews) ?> <?= count($reviews) === 1 ? 'review' : 'reviews' ?>)</span>
+                    </p>
+                    <?php foreach ($reviews as $review): ?>
+                        <div class="border-bottom pb-3 mb-3">
+                            <div>
+                                <span class="text-warning"><?= stars($review['rating']) ?></span>
+                                <strong class="ms-1"><?= e($review['full_name']) ?></strong>
+                                <span class="text-muted small ms-1"><?= e(date('d M Y', strtotime($review['created_at']))) ?></span>
+                            </div>
+                            <?php if ($review['comment'] !== null): ?>
+                                <p class="mb-0 mt-1"><?= nl2br(e($review['comment'])) ?></p>
+                            <?php endif; ?>
+                        </div>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <p class="text-muted">No reviews yet.</p>
+                <?php endif; ?>
+            </div>
+
+            <div class="col-lg-5">
+                <?php if (!isset($_SESSION['user_id'])): ?>
+                    <p class="text-muted"><a href="<?= BASE_URL ?>auth/login.php">Log in</a> to write a review.</p>
+                <?php elseif (!$can_review): ?>
+                    <p class="text-muted">Only customers who received this product can review it.</p>
+                <?php else: ?>
+                    <div class="card">
+                        <div class="card-body">
+                            <h3 class="h6 mb-3"><?= $my_review ? 'Your review' : 'Write a review' ?></h3>
+                            <form method="POST" action="<?= BASE_URL ?>product.php">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="save_review">
+                                <input type="hidden" name="product_id" value="<?= $product['id'] ?>">
+
+                                <!-- 5 stars first, down to 1. My old stars are already chosen -->
+                                <div class="mb-3">
+                                    <?php foreach ($rating_words as $stars_count => $word): ?>
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="radio" name="rating" id="rating<?= $stars_count ?>"
+                                                value="<?= $stars_count ?>" required
+                                                <?= $my_review && (int) $my_review['rating'] === $stars_count ? 'checked' : '' ?>>
+                                            <label class="form-check-label" for="rating<?= $stars_count ?>">
+                                                <span class="text-warning"><?= stars($stars_count) ?></span>
+                                                <span class="small text-muted"><?= $word ?></span>
+                                            </label>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label for="comment" class="form-label">Comment <span class="text-muted">(optional)</span></label>
+                                    <textarea id="comment" name="comment" class="form-control" rows="3" maxlength="1000"
+                                        placeholder="What did you like or not like?"><?= e($my_review['comment'] ?? '') ?></textarea>
+                                </div>
+
+                                <button type="submit" class="btn btn-primary"><?= $my_review ? 'Update review' : 'Save review' ?></button>
+                            </form>
+
+                            <?php if ($my_review): ?>
+                                <!-- A second, separate form: delete my review -->
+                                <form method="POST" action="<?= BASE_URL ?>product.php" class="mt-2">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="action" value="delete_review">
+                                    <input type="hidden" name="product_id" value="<?= $product['id'] ?>">
+                                    <button type="submit" class="btn btn-link text-danger p-0"
+                                        onclick="return confirm('Delete your review?');">Delete my review</button>
+                                </form>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+    </section>
 
     <!-- Related products (only when there are some) -->
     <?php if ($related): ?>

@@ -223,3 +223,38 @@ function coupon_check(PDO $pdo, string $code, float $subtotal): array
     $discount = min(round($discount, 2), $subtotal);   // never more than the order itself
     return ['discount' => $discount, 'error' => ''];
 }
+
+
+// ---------- Reviews ----------
+
+// Stars for a rating, e.g. stars(4.4) = "★★★★☆" (rounded to the nearest whole star).
+// No user text goes in, so the result is safe to echo.
+function stars(float $rating): string
+{
+    $full = (int) round($rating);
+    return str_repeat('★', $full) . str_repeat('☆', 5 - $full);
+}
+
+// Did this customer RECEIVE this product? (he has a DELIVERED order with it)
+// Only these "verified buyers" can review it.
+function has_received_product(PDO $pdo, int $user_id, int $product_id): bool
+{
+    $stmt = $pdo->prepare(
+        'SELECT 1
+         FROM orders o
+         INNER JOIN order_items oi ON oi.order_id = o.id
+         WHERE o.user_id = ? AND oi.product_id = ? AND o.status = ?
+         LIMIT 1'
+    );
+    $stmt->execute([$user_id, $product_id, 'delivered']);
+    return (bool) $stmt->fetchColumn();   // a row = yes, nothing = no
+}
+
+// A piece of SQL for product lists (home, shop, related products).
+// It joins a small table that is built on the fly: one row per product with its average stars and
+// its number of reviews. LEFT JOIN, so products with no reviews stay (their avg_rating is NULL).
+// Use it after "FROM products p": ... FROM products p ' . REVIEW_STATS_JOIN . ' ...
+define('REVIEW_STATS_JOIN',
+    'LEFT JOIN (SELECT product_id, AVG(rating) AS avg_rating, COUNT(*) AS review_count
+                FROM reviews
+                GROUP BY product_id) rv ON rv.product_id = p.id');

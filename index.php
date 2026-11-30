@@ -43,9 +43,11 @@ if ($coupon) {
 
 // Featured products: newest 4 with is_featured = 1
 $stmt = $pdo->prepare(
-    'SELECT p.id, p.name, p.slug, p.price, p.discount_price, p.stock_qty, p.image_url, c.name AS category_name
+    'SELECT p.id, p.name, p.slug, p.price, p.discount_price, p.stock_qty, p.image_url, c.name AS category_name,
+            rv.avg_rating, COALESCE(rv.review_count, 0) AS review_count
      FROM products p
      INNER JOIN categories c ON c.id = p.category_id
+     ' . REVIEW_STATS_JOIN . '
      WHERE p.is_featured = 1 AND p.deleted_at IS NULL
      ORDER BY p.id DESC
      LIMIT 4'
@@ -69,9 +71,11 @@ $top_categories = $stmt->fetchAll();
 // Latest arrivals: the 4 newest products.
 // id DESC, not created_at: the seed products share the same created_at, id never ties.
 $stmt = $pdo->prepare(
-    'SELECT p.id, p.name, p.slug, p.price, p.discount_price, p.stock_qty, p.image_url, c.name AS category_name
+    'SELECT p.id, p.name, p.slug, p.price, p.discount_price, p.stock_qty, p.image_url, c.name AS category_name,
+            rv.avg_rating, COALESCE(rv.review_count, 0) AS review_count
      FROM products p
      INNER JOIN categories c ON c.id = p.category_id
+     ' . REVIEW_STATS_JOIN . '
      WHERE p.deleted_at IS NULL
      ORDER BY p.id DESC
      LIMIT 4'
