@@ -18,7 +18,7 @@ define('MAX_UPLOAD_SIZE', 2 * 1024 * 1024);
 define('ALLOWED_IMAGE_TYPES', ['image/jpeg', 'image/png', 'image/webp']);
 define('UPLOAD_PATH', ROOT_PATH . 'assets/uploads/');                   
 define('UPLOAD_URL',   BASE_URL. 'assets/uploads/'); 
-                 
+
 // Orders: the 5 statuses (the same as the ENUM in the orders table) => their Bootstrap colour.
 // ONE copy for every page (orders.php, admin/orders.php, admin/invoice.php),
 // and admin/orders.php also uses it to check that a status is real.
@@ -34,4 +34,19 @@ define('ORDER_STATUS_COLORS', [
 define('PAYMENT_NAMES', [
     'cod'  => 'Cash on delivery',
     'card' => 'Card (simulated)',
+]);
+
+
+// The steps the admin may take from each status: forward only.
+// ONE copy for admin/orders.php (it checks every change) and admin/index.php (its one-click button).
+// The FIRST step in each list is the forward one: the dashboard button uses it.
+// "cancelled" puts the stock back, so it is allowed only while the box is in the store,
+// or after a shipped box came back (e.g. the customer refused it at the door).
+// delivered and cancelled are final: no steps from them.
+define('ORDER_NEXT_STATUSES', [
+    'pending'    => ['processing', 'cancelled'],
+    'processing' => ['shipped', 'cancelled'],
+    'shipped'    => ['delivered', 'cancelled'],
+    'delivered'  => [],
+    'cancelled'  => [],
 ]);

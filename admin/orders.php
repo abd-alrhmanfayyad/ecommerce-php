@@ -8,19 +8,8 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth_guard.php';
 
-// The steps the admin may take from each status: forward only.
-// "cancelled" puts the stock back, so it is allowed only while the box is in the store,
-// or after a shipped box came back (e.g. the customer refused it at the door).
-// delivered and cancelled are final: no steps from them.
-$next_statuses = [
-    'pending'    => ['processing', 'cancelled'],
-    'processing' => ['shipped', 'cancelled'],
-    'shipped'    => ['delivered', 'cancelled'],
-    'delivered'  => [],
-    'cancelled'  => [],
-];
-
-// Move one order to its next status
+// Move one order to its next status.
+// The allowed steps live in config/constants.php (ORDER_NEXT_STATUSES), one copy for every page.
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
 
@@ -37,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // Never trust the form: the new status must be one of the steps allowed from the status it has NOW
-    $allowed = $next_statuses[$order['status']];
+    $allowed = ORDER_NEXT_STATUSES[$order['status']];
 
     if (!$allowed) {
         set_flash('danger', 'This order is ' . $order['status'] . ', so its status can\'t change any more.');
@@ -71,6 +60,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         set_flash('success', 'Order ' . $order['order_number'] . ' is now ' . $new_status . '.');
     }
 
+    // The dashboard's one-click button sends back=dashboard: go back there.
+    // Only this one fixed word is accepted, never an address from the form (no open redirect).
+    if (($_POST['back'] ?? '') === 'dashboard') {
+        redirect('admin/index.php');
+    }
     redirect('admin/orders.php?id=' . $order['id']);
 }
 
@@ -207,7 +201,7 @@ require __DIR__ . '/../includes/admin_nav.php';
                             <?= csrf_field() ?>
                             <input type="hidden" name="id" value="<?= $order['id'] ?>">
                             <select name="status" class="form-select form-select-sm" aria-label="Next status">
-                                <?php foreach ($next_statuses[$order['status']] as $status): ?>
+                                <?php foreach (ORDER_NEXT_STATUSES[$order['status']] as $status): ?>
                                     <option value="<?= $status ?>"><?= ucfirst($status) ?></option>
                                 <?php endforeach; ?>
                             </select>
