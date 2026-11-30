@@ -15,6 +15,15 @@ if (!isset($_SESSION['user_id'])) {
     redirect('auth/login.php');
 }
 
+// A customer the admin blocked can still look around, but can't place an order.
+// (We ask the database, because the admin may have blocked him after he logged in.)
+$stmt = $pdo->prepare('SELECT status FROM users WHERE id = ?');
+$stmt->execute([$_SESSION['user_id']]);
+if ($stmt->fetchColumn() !== 'active') {
+    set_flash('danger', 'Your account has been blocked.');
+    redirect('cart.php');
+}
+
 // The cart with fresh prices and stock (the same ONE query as cart.php)
 $cart = cart_get($pdo);
 if (!$cart) {
@@ -303,11 +312,11 @@ require __DIR__ . '/includes/header.php';
 <script>
     // Show the card fields only when "Card" is chosen, and make them required only then
     const cardFields = document.getElementById('card-fields');
-    document.querySelectorAll('input[name="payment_method"]').forEach(function (radio) {
-        radio.addEventListener('change', function () {
+    document.querySelectorAll('input[name="payment_method"]').forEach(function(radio) {
+        radio.addEventListener('change', function() {
             const isCard = document.getElementById('pay_card').checked;
             cardFields.classList.toggle('d-none', !isCard);
-            cardFields.querySelectorAll('input').forEach(function (input) {
+            cardFields.querySelectorAll('input').forEach(function(input) {
                 input.required = isCard;
             });
         });
