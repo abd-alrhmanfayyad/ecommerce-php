@@ -6,13 +6,14 @@
 
 /** @var ?array $flash  set in header.php */
 
-// Admin pages: file name => menu label. Add Coupons here when it is built.
+// Admin pages: file name => menu label (a new admin page needs one line here).
 $admin_tabs = [
     'index.php'      => 'Dashboard',
     'products.php'   => 'Products',
     'categories.php' => 'Categories',
     'orders.php'     => 'Orders',
     'users.php'      => 'Customers',
+    'coupons.php'    => 'Coupons',
 ];
 
 // File name of the page that is open now, e.g. 'products.php' (without ?edit=5)
