@@ -1,7 +1,7 @@
 <?php
 // Admin menu (tabs). Every admin page requires this file right after header.php.
 
-// Admin pages: file name => tab label. Add Orders, Users and Coupons here when they are built.
+// Admin pages: file name => tab label. Add Users and Coupons here when they are built.
 $admin_tabs = [
     'index.php'      => 'Dashboard',
     'products.php'   => 'Products',
