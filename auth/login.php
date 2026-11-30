@@ -14,6 +14,7 @@ if (isset($_SESSION['user_id'])) {
 $page_title = 'Login';
 $errors = [];
 $old_email = '';
+$show_admin_link = false;   // true when an admin tries this (customer) page
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Security first: stop forged forms
@@ -41,6 +42,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($user['status'] === 'blocked') {
             // Checked only after the password is right, so a stranger can't learn the account is blocked
             $errors[] = 'Your account has been blocked.';
+        } elseif ($user['role'] === 'admin') {
+            // Admins have their own login page (admin/login.php). Checked after the password too.
+            $errors[] = 'Admins log in at the admin login page.';
+            $show_admin_link = true;
         } else {
             // New session id after login (stops session fixation: an old, stolen id stops working)
             session_regenerate_id(true);
@@ -48,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['user_name'] = $user['full_name'];
             $_SESSION['user_role'] = $user['role'];
 
-                       // Move the guest cart (session) into this user's saved cart (database)
+            // Move the guest cart (session) into this user's saved cart (database)
             $moved = cart_merge($pdo, $_SESSION['user_id']);
 
             // Tell the customer about the moved items, so the merge is never a surprise
@@ -57,11 +62,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $message .= ' We added ' . $moved . ($moved === 1 ? ' item' : ' items') . ' from before you logged in to your cart.';
             }
 
-             set_flash('success', $message);
+            set_flash('success', $message);
 
-            // Back to the page that asked for the login (e.g. checkout.php), otherwise:
-            // admins go to the dashboard, customers to the home page
-            $next = $_SESSION['after_login'] ?? ($user['role'] === 'admin' ? 'admin/index.php' : 'index.php');
+            // Back to the page that asked for the login (e.g. checkout.php), otherwise the home page
+            $next = $_SESSION['after_login'] ?? 'index.php';
             unset($_SESSION['after_login']);
             redirect($next);
         }
@@ -81,6 +85,9 @@ require __DIR__ . '/../includes/header.php';
                         <li><?= e($error) ?></li>
                     <?php endforeach; ?>
                 </ul>
+                <?php if ($show_admin_link): ?>
+                    <a href="<?= BASE_URL ?>admin/login.php" class="alert-link">Go to the admin login</a>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
 

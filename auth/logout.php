@@ -1,4 +1,3 @@
-
 <?php
 // auth/logout.php
 // Logs the user out. POST only, with CSRF (a plain link could be triggered by another site).
@@ -12,9 +11,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 verify_csrf();
 
+// Remember who it was BEFORE emptying the session: admins go back to their own login page
+$was_admin = ($_SESSION['user_role'] ?? '') === 'admin';
+
 // Empty the session and get a new id (the old session is deleted)
 $_SESSION = [];
 session_regenerate_id(true);
 
 set_flash('success', 'You have been logged out.');
-redirect('auth/login.php');
+redirect($was_admin ? 'admin/login.php' : 'auth/login.php');

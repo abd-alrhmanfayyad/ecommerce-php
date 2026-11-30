@@ -4,10 +4,10 @@
 //     require_once __DIR__ . '/../includes/auth_guard.php';
 // Only logged-in admins get past this file.
 
-// Not logged in (authentication) → go log in
+// Not logged in (authentication) → go to the ADMIN login page (admin/login.php)
 if (!isset($_SESSION['user_id'])) {
     set_flash('danger', 'Please log in first.');
-    redirect('auth/login.php');
+    redirect('admin/login.php');
 }
 
 // Logged in, but not an admin (authorization) → go home
