@@ -100,13 +100,19 @@ $filters = array_filter([
     'sort'     => $sort === 'newest' ? '' : $sort,
 ]);
 
+// Live requests use the same results without the rest of the page.
+if (($_GET['partial'] ?? '') === '1') {
+    require __DIR__ . '/includes/shop_results.php';
+    exit;
+}
+
 $page_title = 'Shop';
 require __DIR__ . '/includes/header.php';
 ?>
 <h1 class="h3 mb-4">Shop</h1>
 
 <!-- Filters (GET form: the choices go into the URL) -->
-<form method="GET" action="<?= BASE_URL ?>shop.php" class="card card-body mb-4">
+<form id="shop-filters" method="GET" action="<?= e(BASE_URL) ?>shop.php" class="card card-body mb-4">
     <div class="row g-2">
         <div class="col-md-5">
             <label for="q" class="form-label small">Search</label>
@@ -134,46 +140,26 @@ require __DIR__ . '/includes/header.php';
             </select>
         </div>
         <div class="col-6 col-md-3">
-            <label for="min" class="form-label small">Min price (<?= CURRENCY ?>)</label>
+            <label for="min" class="form-label small">Min price (<?= e(CURRENCY) ?>)</label>
             <input type="number" id="min" name="min" class="form-control" step="1" min="0"
                 value="<?= $min === false ? '' : e($min) ?>">
         </div>
         <div class="col-6 col-md-3">
-            <label for="max" class="form-label small">Max price (<?= CURRENCY ?>)</label>
+            <label for="max" class="form-label small">Max price (<?= e(CURRENCY) ?>)</label>
             <input type="number" id="max" name="max" class="form-control" step="1" min="0"
                 value="<?= $max === false ? '' : e($max) ?>">
         </div>
         <div class="col-md-6 d-flex align-items-end gap-2">
             <button type="submit" class="btn btn-dark">Apply</button>
-            <a href="<?= BASE_URL ?>shop.php" class="btn btn-link">Clear filters</a>
+            <a href="<?= e(BASE_URL) ?>shop.php" class="btn btn-link">Clear filters</a>
         </div>
     </div>
 </form>
 
-<p class="text-muted"><?= $total ?> <?= $total == 1 ? 'product' : 'products' ?> found</p>
+<div id="shop-results">
+    <?php require __DIR__ . '/includes/shop_results.php'; ?>
+</div>
 
-<!-- Results -->
-<?php if ($products): ?>
-    <div class="row g-3 mb-4">
-        <?php foreach ($products as $product): ?>
-            <?php require __DIR__ . '/includes/product_card.php'; ?>
-        <?php endforeach; ?>
-    </div>
-<?php else: ?>
-    <p>No products match your filters. <a href="<?= BASE_URL ?>shop.php">Clear filters</a></p>
-<?php endif; ?>
-
-<!-- Page links (only when there is more than one page) -->
-<?php if ($total_pages > 1): ?>
-    <nav aria-label="Pages">
-        <ul class="pagination justify-content-center">
-            <?php for ($i = 1; $i <= $total_pages; $i++): ?>
-                <li class="page-item <?= $i === $page ? 'active' : '' ?>">
-                    <a class="page-link" href="<?= BASE_URL ?>shop.php?<?= e(http_build_query($filters + ['page' => $i])) ?>"><?= $i ?></a>
-                </li>
-            <?php endfor; ?>
-        </ul>
-    </nav>
-<?php endif; ?>
+<script src="<?= BASE_URL ?>assets/js/shop-live.js" defer></script>
 
 <?php require __DIR__ . '/includes/footer.php'; ?>
