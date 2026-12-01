@@ -32,6 +32,8 @@ $current_page = basename($_SERVER['SCRIPT_NAME']);
                     <a class="nav-link <?= $current_page === 'orders.php' ? 'active' : '' ?>" href="<?= BASE_URL ?>orders.php">My orders</a>
                     <?php if ($_SESSION['user_role'] === 'admin'): ?>
                         <a class="nav-link" href="<?= BASE_URL ?>admin/index.php">Admin</a>
+                    <?php else: ?>
+                        <a class="nav-link <?= $current_page === 'account.php' ? 'active' : '' ?>" href="<?= BASE_URL ?>account.php">My account</a>
                     <?php endif; ?>
                 <?php endif; ?>
 
@@ -52,4 +54,4 @@ $current_page = basename($_SERVER['SCRIPT_NAME']);
             </div>
         </div>
     </div>
-</nav>
+</nav>

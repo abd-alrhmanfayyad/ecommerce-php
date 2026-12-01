@@ -87,21 +87,53 @@ $old    = [
 ];
 $errors = [];
 
+// His saved addresses (from My account): the default one first
+$stmt = $pdo->prepare(
+    'SELECT id, label, address, phone, is_default
+     FROM addresses
+     WHERE user_id = ?
+     ORDER BY is_default DESC, id DESC'
+);
+$stmt->execute([$_SESSION['user_id']]);
+$addresses = $stmt->fetchAll();
+
+// The chosen address: his default one, or "new" (type an address) when he has none saved
+$old['address_id'] = $addresses ? (string) $addresses[0]['id'] : 'new';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
 
-    $old['address']        = trim($_POST['address'] ?? '');
-    $old['phone']          = trim($_POST['phone'] ?? '');
     $old['payment_method'] = $_POST['payment_method'] ?? '';
+    $address_choice        = $_POST['address_id'] ?? 'new';   // a saved address id, or "new"
 
-    // Validation
-    if ($old['address'] === '') {
-        $errors[] = 'Please enter your shipping address.';
-    } elseif (strlen($old['address']) > 500) {
-        $errors[] = 'The address is too long (max 500 characters).';
-    }
-    if (!preg_match('/^[0-9+\- ]{7,20}$/', $old['phone'])) {   // digits, +, - and spaces, 7 to 20 of them
-        $errors[] = 'Please enter a valid phone number.';
+    if ($address_choice === 'new') {
+        // A new address, typed into the form
+        $old['address_id'] = 'new';
+        $old['address']    = trim($_POST['address'] ?? '');
+        $old['phone']      = trim($_POST['phone'] ?? '');
+
+        // Validation
+        if ($old['address'] === '') {
+            $errors[] = 'Please enter your shipping address.';
+        } elseif (strlen($old['address']) > 500) {
+            $errors[] = 'The address is too long (max 500 characters).';
+        }
+        if (!preg_match('/^[0-9+\- ]{7,20}$/', $old['phone'])) {   // digits, +, - and spaces, 7 to 20 of them
+            $errors[] = 'Please enter a valid phone number.';
+        }
+    } else {
+        // A saved address: only its id comes from the form. The text is read from the database,
+        // and ONLY when the address is his ("AND user_id = ?"): the id of someone else's address finds nothing.
+        $stmt = $pdo->prepare('SELECT id, address, phone FROM addresses WHERE id = ? AND user_id = ?');
+        $stmt->execute([(int) $address_choice, $_SESSION['user_id']]);
+        $saved = $stmt->fetch();
+        if ($saved) {
+            $old['address_id'] = (string) $saved['id'];
+            $old['address']    = $saved['address'];   // the order keeps a COPY of the text, so deleting
+            $old['phone']      = $saved['phone'];     // the address later never changes an old order
+        } else {
+            $errors[] = 'Please choose a shipping address.';
+        }
     }
     if (!in_array($old['payment_method'], ['cod', 'card'], true)) {   // never trust the radio buttons
         $errors[] = 'Please choose a payment method.';
@@ -222,15 +254,47 @@ require __DIR__ . '/includes/header.php';
                 <?= csrf_field() ?>
 
                 <h2 class="h5 mb-3">Shipping</h2>
-                <div class="mb-3">
-                    <label for="address" class="form-label">Address</label>
-                    <textarea id="address" name="address" class="form-control" rows="3" maxlength="500" required
-                        placeholder="City, street, building, floor"><?= e($old['address']) ?></textarea>
-                </div>
-                <div class="mb-4">
-                    <label for="phone" class="form-label">Phone</label>
-                    <input type="tel" id="phone" name="phone" class="form-control" value="<?= e($old['phone']) ?>"
-                        maxlength="20" pattern="[0-9+\- ]{7,20}" required placeholder="0791234567">
+
+                <?php if ($addresses): ?>
+                    <!-- Saved addresses (from My account): only the id is sent, the server reads the text -->
+                    <?php foreach ($addresses as $address): ?>
+                        <label class="d-flex gap-2 border rounded p-3 mb-2">
+                            <input class="form-check-input mt-1" type="radio" name="address_id" value="<?= e($address['id']) ?>"
+                                <?= (string) $address['id'] === $old['address_id'] ? 'checked' : '' ?>>
+                            <span>
+                                <strong><?= e($address['label'] ?: 'Address') ?></strong>
+                                <?php if ($address['is_default']): ?>
+                                    <span class="badge text-bg-dark ms-1">Default</span>
+                                <?php endif; ?>
+                                <span class="d-block small"><?= nl2br(e($address['address'])) ?></span>
+                                <span class="d-block small text-muted"><?= e($address['phone']) ?></span>
+                            </span>
+                        </label>
+                    <?php endforeach; ?>
+                    <label class="d-flex gap-2 border rounded p-3 mb-3">
+                        <input class="form-check-input mt-1" type="radio" name="address_id" value="new"
+                            <?= $old['address_id'] === 'new' ? 'checked' : '' ?>>
+                        <span>
+                            <strong>Use a new address</strong>
+                            <span class="d-block small text-muted">For this order only. You can save addresses in <a href="<?= BASE_URL ?>account.php">My account</a>.</span>
+                        </span>
+                    </label>
+                <?php endif; ?>
+
+                <!-- New address: shown when he has no saved address, or chose "Use a new address".
+                     While hidden, the fields are also DISABLED: the browser doesn't check them and doesn't send them. -->
+                <?php $is_new = $old['address_id'] === 'new'; ?>
+                <div id="new-address" class="<?= $is_new ? '' : 'd-none' ?>">
+                    <div class="mb-3">
+                        <label for="address" class="form-label">Address</label>
+                        <textarea id="address" name="address" class="form-control" rows="3" maxlength="500" required
+                            placeholder="City, street, building, floor" <?= $is_new ? '' : 'disabled' ?>><?= e($old['address']) ?></textarea>
+                    </div>
+                    <div class="mb-4">
+                        <label for="phone" class="form-label">Phone</label>
+                        <input type="tel" id="phone" name="phone" class="form-control" value="<?= e($old['phone']) ?>"
+                            maxlength="20" pattern="[0-9+\- ]{7,20}" required placeholder="0791234567" <?= $is_new ? '' : 'disabled' ?>>
+                    </div>
                 </div>
 
                 <h2 class="h5 mb-3">Payment</h2>
@@ -321,6 +385,18 @@ require __DIR__ . '/includes/header.php';
             });
         });
     });
+
+    // Saved addresses: show (and turn on) the new-address fields only when "Use a new address" is chosen
+    const newAddress = document.getElementById('new-address');
+    document.querySelectorAll('input[name="address_id"]').forEach(function(radio) {
+        radio.addEventListener('change', function() {
+            const isNew = radio.value === 'new';
+            newAddress.classList.toggle('d-none', !isNew);
+            newAddress.querySelectorAll('textarea, input').forEach(function(field) {
+                field.disabled = !isNew;
+            });
+        });
+    });
 </script>
 
-<?php require __DIR__ . '/includes/footer.php'; ?>
+<?php require __DIR__ . '/includes/footer.php'; ?>
