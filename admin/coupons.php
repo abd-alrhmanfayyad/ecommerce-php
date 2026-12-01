@@ -18,11 +18,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggl
     verify_csrf();
 
     $id = (int) ($_POST['id'] ?? 0);
-    $stmt = $pdo->prepare('SELECT id, code, is_active FROM coupons WHERE id = ?');
+    $stmt = $pdo->prepare('SELECT id, code, is_active, expires_at < NOW() AS is_expired FROM coupons WHERE id = ?');
     $stmt->execute([$id]);
     $coupon = $stmt->fetch();
     if (!$coupon) {
         set_flash('danger', 'Coupon not found.');
+        redirect('admin/coupons.php');
+    }
+
+    // An expired coupon can't be turned ON: customers couldn't use it anyway (coupon_check() checks the date).
+    // Turning it OFF is still allowed. To bring a deal back, add a new coupon with a new end date.
+    if (!$coupon['is_active'] && $coupon['is_expired']) {
+        set_flash('danger', $coupon['code'] . ' has expired, so it can\'t be turned on. Add a new coupon instead.');
         redirect('admin/coupons.php');
     }
 
@@ -214,16 +221,21 @@ require __DIR__ . '/../includes/admin_nav.php';
                             <?php endif; ?>
                         </td>
                         <td>
-                            <form method="POST" action="<?= BASE_URL ?>admin/coupons.php" class="d-inline">
-                                <?= csrf_field() ?>
-                                <input type="hidden" name="action" value="toggle_active">
-                                <input type="hidden" name="id" value="<?= e($coupon['id']) ?>">
-                                <?php if ($coupon['is_active']): ?>
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">Turn off</button>
-                                <?php else: ?>
-                                    <button type="submit" class="btn btn-sm btn-outline-success">Turn on</button>
-                                <?php endif; ?>
-                            </form>
+                            <?php if ($coupon['is_expired'] && !$coupon['is_active']): ?>
+                                <!-- Expired and off: nothing to switch (the server refuses it too) -->
+                                <span class="text-muted small">Ended</span>
+                            <?php else: ?>
+                                <form method="POST" action="<?= BASE_URL ?>admin/coupons.php" class="d-inline">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="action" value="toggle_active">
+                                    <input type="hidden" name="id" value="<?= e($coupon['id']) ?>">
+                                    <?php if ($coupon['is_active']): ?>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Turn off</button>
+                                    <?php else: ?>
+                                        <button type="submit" class="btn btn-sm btn-outline-success">Turn on</button>
+                                    <?php endif; ?>
+                                </form>
+                            <?php endif; ?>
                         </td>
                     </tr>
                 <?php endforeach; ?>
