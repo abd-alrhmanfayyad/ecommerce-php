@@ -21,7 +21,144 @@ $old = [
     'image_url' => null,
 ];
 
+// Add extra photos
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_photos') {
+    // Security first
+    verify_csrf();
+
+    $product_id = (int) filter_var($_POST['product_id'] ?? 0, FILTER_VALIDATE_INT);
+    $gallery = $_FILES['gallery'] ?? [];
+    $files = [];
+
+    // PHP groups the upload fields by column, but image_error needs one file at a time
+    if (is_array($gallery['error'] ?? null)) {
+        foreach ($gallery['error'] as $i => $error) {
+            if ($error === UPLOAD_ERR_NO_FILE) {
+                continue;
+            }
+            if (!is_int($error)) {
+                $errors[] = 'The upload failed. Please try again.';
+                continue;
+            }
+            $files[] = [
+                'name' => $gallery['name'][$i],
+                'type' => $gallery['type'][$i],
+                'tmp_name' => $gallery['tmp_name'][$i],
+                'error' => $error,
+                'size' => $gallery['size'][$i],
+            ];
+        }
+    }
+
+    if (!$files) {
+        $errors[] = 'Choose at least one photo.';
+    } elseif (count($files) > 5) {
+        $errors[] = 'Upload up to 5 photos at a time.';
+    }
+
+    // Check the whole batch before moving any files
+    foreach ($files as $file) {
+        $image_problem = image_error($file);
+        if ($image_problem !== '') {
+            $errors[] = $image_problem;
+        }
+    }
+
+    $back = 'admin/products.php';
+    $saved_images = [];
+    try {
+        $pdo->beginTransaction();
+
+        // Lock the product so two uploads cannot use the same photo count or sort order
+        $stmt = $pdo->prepare('SELECT id FROM products WHERE id = ? AND deleted_at IS NULL FOR UPDATE');
+        $stmt->execute([$product_id]);
+        $product = $stmt->fetch();
+        if (!$product) {
+            $pdo->rollBack();
+            set_flash('danger', 'Product not found.');
+            redirect($back);
+        }
+        $back .= '?edit=' . $product['id'];
+
+        if (!$errors) {
+            $stmt = $pdo->prepare(
+                'SELECT COUNT(*) AS photo_count, COALESCE(MAX(sort_order), 0) AS last_sort_order
+                 FROM product_images WHERE product_id = ?'
+            );
+            $stmt->execute([$product['id']]);
+            $gallery_info = $stmt->fetch();
+            if ($gallery_info['photo_count'] + count($files) > 8) {
+                $errors[] = 'A product can have up to 8 extra photos.';
+            }
+        }
+
+        if ($errors) {
+            $pdo->rollBack();
+            set_flash('danger', $errors[0]);
+            redirect($back);
+        }
+
+        $sort_order = $gallery_info['last_sort_order'] + 1;
+        $stmt = $pdo->prepare('INSERT INTO product_images (product_id, image_url, sort_order) VALUES (?, ?, ?)');
+        foreach ($files as $file) {
+            $image_url = save_image($file, 'products');
+            $saved_images[] = $image_url;
+
+            // The helper returns a path even if moving the uploaded file failed
+            if (!is_file(UPLOAD_PATH . $image_url)) {
+                throw new RuntimeException('Could not move an uploaded product photo.');
+            }
+            $stmt->execute([$product['id'], $image_url, $sort_order]);
+            $sort_order++;
+        }
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        // A failed batch must leave neither gallery rows nor uploaded files
+        foreach ($saved_images as $image_url) {
+            delete_image($image_url);
+        }
+        error_log($error->getMessage());
+        set_flash('danger', 'Could not save the photos. Please try again.');
+        redirect($back);
+    }
+
+    set_flash('success', count($files) . ' photo(s) added.');
+    redirect($back);
+}
+
+// Delete an extra photo
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete_photo') {
+    // Security first
+    verify_csrf();
+
+    $photo_id = (int) filter_var($_POST['photo_id'] ?? 0, FILTER_VALIDATE_INT);
+
+    // Use the saved path and product id from the database
+    $stmt = $pdo->prepare('SELECT id, product_id, image_url FROM product_images WHERE id = ?');
+    $stmt->execute([$photo_id]);
+    $photo = $stmt->fetch();
+    if (!$photo) {
+        set_flash('danger', 'Photo not found.');
+        redirect('admin/products.php');
+    }
+
+    $stmt = $pdo->prepare('DELETE FROM product_images WHERE id = ?');
+    $stmt->execute([$photo['id']]);
+    if ($stmt->rowCount() === 0) {
+        set_flash('danger', 'Photo not found.');
+        redirect('admin/products.php');
+    }
+    delete_image($photo['image_url']);
+
+    set_flash('success', 'Photo deleted.');
+    redirect('admin/products.php?edit=' . $photo['product_id']);
+}
+
 // Edit mode
+$found = null;
 if (isset($_GET['edit'])) {
     $stmt = $pdo->prepare(
         'SELECT id, category_id, name, sku, description, price, discount_price, stock_qty, is_featured, image_url
@@ -225,6 +362,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+// Load extra photos only for the product opened for editing
+$photos = [];
+if ($found) {
+    $stmt = $pdo->prepare('SELECT id, image_url FROM product_images WHERE product_id = ? ORDER BY sort_order, id');
+    $stmt->execute([$found['id']]);
+    $photos = $stmt->fetchAll();
+}
+
 // Categories for the dropdown
 $stmt = $pdo->prepare('SELECT id, name FROM categories ORDER BY name');
 $stmt->execute();
@@ -265,6 +410,7 @@ require __DIR__ . '/../includes/admin_nav.php';
 
         <form method="POST" action="<?= BASE_URL ?>admin/products.php" enctype="multipart/form-data">
             <?= csrf_field() ?>
+            <input type="hidden" name="action" value="save">
             <input type="hidden" name="id" value="<?= e($old['id']) ?>">
 
             <div class="row">
@@ -337,6 +483,48 @@ require __DIR__ . '/../includes/admin_nav.php';
         </form>
     </div>
 </div>
+
+<?php if ($found): ?>
+    <!-- Keep the gallery forms outside the edit form so each sends its own action -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <h2 class="h5 mb-3">More photos</h2>
+
+            <?php if ($photos): ?>
+                <div class="d-flex flex-wrap gap-3 mb-3">
+                    <?php foreach ($photos as $photo): ?>
+                        <div class="text-center">
+                            <img src="<?= e(UPLOAD_URL . $photo['image_url']) ?>" alt="Extra product photo"
+                                width="80" height="80" style="object-fit: cover;">
+                            <form method="POST" action="<?= e(BASE_URL) ?>admin/products.php" class="mt-1"
+                                onsubmit="return confirm('Delete this photo?');">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="delete_photo">
+                                <input type="hidden" name="photo_id" value="<?= e($photo['id']) ?>">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete this photo">×</button>
+                            </form>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php else: ?>
+                <p class="text-muted small">No extra photos yet.</p>
+            <?php endif; ?>
+
+            <form method="POST" action="<?= e(BASE_URL) ?>admin/products.php" enctype="multipart/form-data">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="add_photos">
+                <input type="hidden" name="product_id" value="<?= e($found['id']) ?>">
+                <div class="mb-3">
+                    <label for="gallery" class="form-label">Extra photos</label>
+                    <input type="file" id="gallery" name="gallery[]" class="form-control"
+                        multiple accept="image/jpeg,image/png,image/webp" aria-describedby="gallery_help">
+                    <div id="gallery_help" class="form-text">Up to 5 photos at a time, max 8 per product</div>
+                </div>
+                <button type="submit" class="btn btn-dark">Upload photos</button>
+            </form>
+        </div>
+    </div>
+<?php endif; ?>
 
 <!-- Products table -->
 <table class="table table-bordered align-middle">
