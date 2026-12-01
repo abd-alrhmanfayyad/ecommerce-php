@@ -62,7 +62,7 @@ $flash = get_flash();   // e.g. "Please log in first." from auth_guard.php, or "
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Admin login - <?= e(SITE_NAME) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="<?= BASE_URL ?>assets/css/style.css" rel="stylesheet">
+    <link href="<?= BASE_URL ?>assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>" rel="stylesheet">
 </head>
 <body class="d-flex min-vh-100">
 <div class="row g-0 flex-grow-1">

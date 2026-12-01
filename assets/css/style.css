@@ -117,3 +117,37 @@ body {
         flex-shrink: 0;   /* the sidebar keeps its width */
     }
 }
+
+/* ---------- 8) Links and text boxes ----------
+   Plain links used Bootstrap's blue + underline, which isn't one of the store colors.
+   Bootstrap 5.3 builds every link color from these variables, so we only change the variables. */
+:root {
+    --bs-link-color: #c2410c;              /* = --store-orange-text: links inside text are orange, easy to see */
+    --bs-link-color-rgb: 194, 65, 12;
+    --bs-link-hover-color: #e8650a;        /* = --store-orange-hover */
+    --bs-link-hover-color-rgb: 232, 101, 10;
+}
+
+a,
+.btn-link {
+    text-decoration: none;            /* no line under links... */
+}
+
+a:hover,
+.btn-link:hover {
+    text-decoration: underline;       /* ...only when the mouse is on it */
+}
+
+/* Breadcrumb (Home / Shop / Gaming): quiet grey, orange on hover */
+.breadcrumb a {
+    color: #6c757d;
+}
+
+.breadcrumb a:hover {
+    color: var(--store-orange-text);
+}
+
+/* Text boxes keep their size: dragging the corner only broke the layout */
+textarea {
+    resize: none;
+}

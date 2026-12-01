@@ -15,7 +15,7 @@ $is_admin_page = basename(dirname($_SERVER['SCRIPT_NAME'])) === 'admin';
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($page_title ?? SITE_NAME) ?></title>   <!-- (3) make it safe -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="<?= BASE_URL ?>assets/css/style.css" rel="stylesheet">   <!-- (4) after Bootstrap, so our rules win -->
+    <link href="<?= BASE_URL ?>assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>" rel="stylesheet">   <!-- (4) after Bootstrap, so our rules win -->
 </head>
 <body class="d-flex flex-column min-vh-100">   <!-- (5) column layout: keeps the footer at the bottom -->
 <?php if (!$is_admin_page): ?>
