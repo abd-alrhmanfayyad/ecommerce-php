@@ -1,6 +1,6 @@
 # My Store: E-Commerce Web App (PHP + MySQL)
 
-An online store with two sides: a **storefront** where customers browse, filter, add to cart, use a coupon and check out, and a **role-protected admin panel** where the store owner manages products, categories and orders.
+An online store with two sides: a **storefront** where customers browse, search, filter, add to cart, use a coupon, check out and review what they bought, and a **separate, role-protected admin panel** where the store owner manages products, categories, orders, customers and coupons.
 
 This is **version 1**, written on purpose in plain **procedural PHP** (one file per page, no classes, no framework). The next versions will rebuild the same project with OOP, then with MVC.
 
@@ -8,30 +8,33 @@ This is **version 1**, written on purpose in plain **procedural PHP** (one file 
 
 ### Storefront (customers)
 - **Home:** hero banner from the newest featured product, promo strip from the newest active coupon, featured products, top categories, latest arrivals.
-- **Shop:** search by name, category filter, min/max price, sorting (newest, price low to high, price high to low), pagination.
-- **Product page:** image carousel, SKU, price with discount badge, stock label (In stock / Low stock / Out of stock), description, related products.
+- **Search box in the navbar** on every store page, plus the **Shop** page.
+- **Shop:** **live search** (the cards update while you type, without reloading the page), category filter, min/max price, sorting (newest, price low to high, price high to low, **best rated**), pagination. The address bar keeps the filters, so a refresh or a shared link shows the same results.
+- **Product page:** photo gallery (main image + extra photos), SKU, price with discount badge, stock label (In stock / Low stock / Out of stock), description, average rating, reviews, related products.
+- **Reviews:** only a customer who **received** the product (a delivered order) can review it. One review per customer per product (1 to 5 stars + a comment), which he can edit or delete. Stars show on the product cards.
 - **Cart:** works for guests (session) and for logged-in users (saved in the database). When a guest logs in, the guest cart is merged into the saved cart. Quantities are always checked against the stock.
 - **Coupons:** percent or fixed amount, expiry date, minimum order. The coupon is checked again on every cart view and at checkout.
-- **Checkout:** shipping address and phone, order summary, payment by **Cash on delivery** or **simulated card**. Stock, order, order lines and cart are saved in **one MySQL transaction**.
-- **Account:** register, log in, log out, **My orders** with live statuses and order details.
+- **Checkout:** choose a **saved address** with one click or type a new one, phone, order summary, payment by **Cash on delivery** or **simulated card**. Stock, order, order lines and cart are saved in **one MySQL transaction**.
+- **My account:** edit name and phone, change password (the current password is required), and up to **5 saved shipping addresses** (one is the default, used first at checkout).
+- **My orders:** order history with live statuses and order details.
+- Register, log in, log out.
 
-### Admin panel (`/admin`)
-- **Products:** add, edit, soft delete, image upload, stock, featured toggle.
+### Admin panel (`/admin`, own login page)
+- **Separate admin login** at `admin/login.php`. Only admins can log in there, and the customer login page refuses admins.
+- **Dashboard:** 4 KPI cards (revenue, orders, active products, customers), revenue bars for the last 6 months, low-stock alerts, the 5 newest orders with a one-click "next step" button. Every number is calculated from the tables on each visit.
+- **Products:** add, edit, soft delete, main image upload, **extra gallery photos** (up to 5 per upload, 8 per product, delete one by one), stock, featured toggle.
 - **Categories:** add, edit, delete (blocked while the category has products), slug, thumbnail, product count.
 - **Orders:** all orders with a status filter, order details with customer and shipping info, status changes in fixed steps, cancelling puts the stock back, printable invoice.
+- **Customers:** every customer with phone, join date, number of orders and money spent, and a **block / unblock** button. A blocked customer can't log in or place an order.
+- **Coupons:** add a coupon, turn it on/off, see how many orders used it and how much discount it gave. Expired coupons are marked. (No edit or delete: old orders keep the code they used.)
 
-### Coming next (from the project brief)
-- Dashboard: KPI cards, monthly revenue chart, low-stock alerts
-- Customers: list and block/activate accounts
-- Coupons: create and deactivate codes
-- Reviews and ratings
-- Profile editing and saved shipping addresses
-- Uploading extra product photos (gallery) from the admin panel
+### Look
+Orange and dark theme (Bootstrap 5 variables in `assets/css/style.css`), store navbar with search, admin pages with a dark sidebar.
 
 ## Tech stack
 - **PHP 8.1 or newer** with **PDO** (prepared statements everywhere)
 - **MySQL 8 / MariaDB** (InnoDB, foreign keys). Tested on **MariaDB in XAMPP** with PHP 8.3.
-- **Bootstrap 5.3** (from a CDN) and a little plain JavaScript
+- **Bootstrap 5.3** (from a CDN) and a little plain JavaScript (no jQuery)
 - No frameworks, no Composer
 
 ## Setup (XAMPP on Windows)
@@ -47,29 +50,32 @@ This is **version 1**, written on purpose in plain **procedural PHP** (one file 
    The file creates the `ecommerce_php` database by itself, so you don't need to create or select a database first.
    Importing it again resets all the data.
 4. Check the database login in `config/database.php`. The default is the XAMPP default: user `root`, empty password.
-5. Open **http://localhost/ecommerce-php/**
+5. Open the store: **http://localhost/ecommerce-php/**
+6. Open the admin panel: **http://localhost/ecommerce-php/admin/login.php**
 
 Uploaded images are saved in `assets/uploads/`. The folders are created automatically on the first upload, and Git ignores them.
 
 ## Demo accounts and test data
 
-| Role | Email | Password |
-|---|---|---|
-| Admin | `admin@store.com` | `Admin@123` |
-| Customer | register a new account on the site | (your choice, 8+ characters) |
+| Role | Where to log in | Email | Password |
+|---|---|---|---|
+| Admin | `admin/login.php` | `admin@store.com` | `Admin@123` |
+| Customer | `auth/login.php` | register a new account on the site | (your choice, 8+ characters) |
 
 - **Coupon:** `SAVE10` = 10% off orders of 50 JD or more (valid until 31 Dec 2027).
 - **Simulated card:** `4242 4242 4242 4242`, any future date (MM/YY), any 3-digit CVC. No real payment happens, and card details are never saved.
-- The seed products have no images. Add images from **Admin → Products → Edit**.
+- The seed products have no images. Add images from **Admin → Products → Edit** (main image and extra photos).
 
 ## Demo flow
 
-1. Log in as the **admin** → **Admin → Products** → add a product with an image.
-2. Log out, **register** a customer account and log in.
-3. **Shop:** filter by category or price, then add products to the cart.
+1. Log in at **`admin/login.php`** as the admin → **Products** → add a product with a main image, then **Edit** it and upload 2 extra photos.
+2. Log out, **register** a customer account and log in at the normal login page.
+3. **Shop:** type in the search box (the results change while you type), filter by category or price, then add products to the cart.
 4. **Cart:** apply the coupon `SAVE10`.
-5. **Checkout:** enter an address and phone, choose a payment method, place the order. The stock goes down (see **Admin → Products**).
-6. Log in as the admin → **Admin → Orders** → open the order and move it to *Processing*, then *Shipped*, then *Delivered*. The customer sees the new status in **My orders**. Click **Print invoice** for the invoice.
+5. **My account:** add a shipping address.
+6. **Checkout:** the saved address is already selected. Choose a payment method and place the order. The stock goes down (see **Admin → Products** or the dashboard).
+7. Log in as the admin → **Orders** → open the order and move it to *Processing*, *Shipped*, then *Delivered*. The customer sees each new status in **My orders**. Click **Print invoice** for the invoice.
+8. As the customer, open the product page again: now he can **write a review**, and the stars appear on the product card.
 
 ### Order status steps
 
@@ -87,20 +93,22 @@ Cancelling an order puts its stock back, so it is only allowed before the custom
 
 | Risk | What the code does |
 |---|---|
-| SQL injection | Every query uses **PDO prepared statements** (`prepare` → `execute`). |
-| Passwords | `password_hash()` (bcrypt) and `password_verify()`. Wrong email and wrong password show the same message. |
-| Sessions | `session_regenerate_id(true)` on login and logout. The cookie is `httponly` and `SameSite=Lax`. |
-| CSRF | A token on **every POST form**, checked with `hash_equals()` (`verify_csrf()`). Logout is a POST form too. |
-| XSS | Everything printed on a page goes through `e()` (`htmlspecialchars`). |
-| File uploads | The real type is read from the file content (`mime_content_type`), only JPEG/PNG/WebP, max 2 MB, and the file gets a random name (`random_bytes`) with its real extension. |
-| Admin access | `includes/auth_guard.php` runs at the top of every admin page: visitors go to the login page, customers go to the home page. |
-| Other people's orders | Customers only see their own orders (`WHERE id = ? AND user_id = ?`). |
+| SQL injection | Every query uses **PDO prepared statements** (`prepare` → `execute`), fixed values too. Sorting uses a fixed list of `ORDER BY` options, never text from the URL. |
+| Passwords | `password_hash()` (bcrypt) and `password_verify()`. Changing the password needs the current password. |
+| User enumeration | On both login pages, a wrong email and a wrong password show the **same message** ("Email or password is incorrect."). On the admin login page, a customer account gets that same message too. Blocked and role checks run only after the password is correct. |
+| Sessions | `session_regenerate_id(true)` on login, logout and password change. The cookie is `httponly` and `SameSite=Lax`. |
+| CSRF | A token on **every POST form**, checked with `hash_equals()` (`verify_csrf()`). Logout and every row button (delete, block, status) are POST forms too. |
+| XSS | Everything printed on a page goes through `e()` (`htmlspecialchars`), also in the live-search results. |
+| File uploads | The real type is read from the file content (`mime_content_type`), only JPEG/PNG/WebP, max 2 MB, and the file gets a random name (`random_bytes`) with its real extension. A gallery upload is all or nothing: if one photo is bad, none is saved. |
+| Admin access | A separate admin login page, and `includes/auth_guard.php` at the top of every admin page: visitors go to the admin login, customers go to the home page. |
+| Other people's data (IDOR) | The owner always comes from the **session**, never from the form: `WHERE id = ? AND user_id = ?` for orders, reviews and saved addresses. At checkout the form sends only the address **id**, and the server reads the text of **his** address. |
+| Open redirect | After login the page goes to a fixed page or a value the server saved in the session, never to an address from the form or the URL. |
 | Prices and stock | Prices are always read from the database, never from a form or the cart. Order lines keep the price at the time of purchase. Stock can't go below zero (`AND stock_qty >= ?` inside the checkout transaction). |
+| Blocked customers | Checked again at checkout (the admin may block someone who is already logged in). |
+| Fake reviews | Only a customer with a **delivered** order of that product can review it, one review per product (`UNIQUE (user_id, product_id)`). |
 | Validation | In the browser (`required`, `min`/`max`, `pattern`) **and** again on the server. |
 
 On a real HTTPS server, set `'secure' => true` in the session cookie settings in `includes/functions.php`.
-
-Admins and customers use the same login page (`auth/login.php`). After login, admins go to the admin panel. Every file in `/admin` checks the role first.
 
 ## Database
 
@@ -109,37 +117,45 @@ Admins and customers use the same login page (`auth/login.php`). After login, ad
 - A category with products can't be deleted (`ON DELETE RESTRICT`).
 - Products are **soft deleted** (`deleted_at`), so old orders still show them.
 - `cart_items` has a unique key on (`user_id`, `product_id`): one row per product per customer.
-- `order_items.unit_price` is a snapshot of the price when the order was placed.
+- `reviews` has a unique key on (`user_id`, `product_id`) and a `CHECK` for a rating from 1 to 5.
+- `order_items.unit_price` is a snapshot of the price when the order was placed, and `orders` keeps a **copy** of the shipping address, so deleting a saved address never changes an old order.
+- `product_images.sort_order` keeps the gallery photos in the order they were uploaded.
 
 ## Project structure
 
 ```
 ecommerce-php/
 ├── config/
-│   ├── database.php     # PDO connection ($pdo)
-│   └── constants.php    # site URL, paths, currency, upload rules, order statuses
+│   ├── database.php       # PDO connection ($pdo)
+│   └── constants.php      # site URL, paths, currency, upload rules, order statuses
 ├── includes/
-│   ├── functions.php    # e(), redirect(), flash messages, CSRF, uploads, cart, coupon
+│   ├── functions.php      # e(), redirect(), flash messages, CSRF, uploads, cart, coupon, reviews
 │   ├── header.php / navbar.php / footer.php
-│   ├── auth_guard.php   # admin-only pages
-│   ├── admin_nav.php    # admin menu
-│   └── product_card.php # one product card (home, shop, related products)
-├── auth/                # register.php, login.php, logout.php
+│   ├── auth_guard.php     # admin-only pages
+│   ├── admin_nav.php      # admin sidebar
+│   ├── product_card.php   # one product card (home, shop, related products)
+│   └── shop_results.php   # the shop results (used by shop.php and by live search)
+├── auth/                  # register.php, login.php, logout.php (customers)
 ├── admin/
-│   ├── index.php        # dashboard (coming next)
-│   ├── products.php
+│   ├── login.php          # admin login page
+│   ├── index.php          # dashboard
+│   ├── products.php       # products + gallery photos
 │   ├── categories.php
 │   ├── orders.php
-│   ├── invoice.php      # printable invoice
-│   ├── users.php        # coming next
-│   └── coupons.php      # coming next
-├── index.php            # home page
-├── shop.php             # catalog with search, filters and pagination
-├── product.php          # product details
-├── cart.php             # cart and coupon
-├── checkout.php         # order placement (transaction)
-├── orders.php           # customer order history
-└── database.sql         # schema + sample data (admin account, products, coupon)
+│   ├── invoice.php        # printable invoice
+│   ├── users.php          # customers (block / unblock)
+│   └── coupons.php        # coupons (add, on/off, usage)
+├── assets/
+│   ├── css/style.css      # theme
+│   └── js/shop-live.js    # live search on the shop page
+├── index.php              # home page
+├── shop.php               # catalog with live search, filters and pagination
+├── product.php            # product details, gallery and reviews
+├── cart.php               # cart and coupon
+├── checkout.php           # order placement (transaction), saved addresses
+├── orders.php             # customer order history
+├── account.php            # profile, password, saved addresses
+└── database.sql           # schema + sample data (admin account, products, coupon)
 ```
 
 ## Settings
