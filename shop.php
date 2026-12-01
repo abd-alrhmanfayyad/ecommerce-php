@@ -18,6 +18,20 @@ if ($page === false) {
     $page = 1;
 }
 
+// Prices only make sense from 0 to 999,999.99 (like the boxes allow). Anything else is ignored, like an empty box,
+// because someone can still type it into the URL by hand.
+if ($min !== false && ($min < 0 || $min > 999999.99)) {
+    $min = false;
+}
+if ($max !== false && ($max < 0 || $max > 999999.99)) {
+    $max = false;
+}
+// Min above max can never match a product: say why, instead of a silent "0 products found"
+$price_error = '';
+if ($min !== false && $max !== false && $min > $max) {
+    $price_error = 'Min price can\'t be higher than max price.';
+}
+
 // Sorting menu: the URL only CHOOSES a key, the SQL text comes from this list.
 // (A "?" can't be used for ORDER BY, and URL text must never go into the SQL.)
 $sorts = [
@@ -141,17 +155,21 @@ require __DIR__ . '/includes/header.php';
         </div>
         <div class="col-6 col-md-3">
             <label for="min" class="form-label small">Min price (<?= e(CURRENCY) ?>)</label>
-            <input type="number" id="min" name="min" class="form-control" step="1" min="0"
+            <!-- Text box + maxlength: nobody can type numbers forever. The pattern allows 0 to 999999.99 -->
+            <input type="text" id="min" name="min" class="form-control" inputmode="decimal" maxlength="9"
+                pattern="[0-9]{1,6}([.][0-9]{1,2})?" title="A price from 0 to 999999.99, like 25 or 25.50"
                 value="<?= $min === false ? '' : e($min) ?>">
         </div>
         <div class="col-6 col-md-3">
             <label for="max" class="form-label small">Max price (<?= e(CURRENCY) ?>)</label>
-            <input type="number" id="max" name="max" class="form-control" step="1" min="0"
+            <input type="text" id="max" name="max" class="form-control" inputmode="decimal" maxlength="9"
+                pattern="[0-9]{1,6}([.][0-9]{1,2})?" title="A price from 0 to 999999.99, like 25 or 25.50"
                 value="<?= $max === false ? '' : e($max) ?>">
         </div>
         <div class="col-md-6 d-flex align-items-end gap-2">
             <button type="submit" class="btn btn-dark">Apply</button>
-            <a href="<?= e(BASE_URL) ?>shop.php" class="btn btn-link">Clear filters</a>
+            <!-- Grey text with an x and no underline: a quiet second action next to the dark Apply button -->
+            <a href="<?= e(BASE_URL) ?>shop.php" class="btn btn-link text-secondary text-decoration-none"><span aria-hidden="true">&times;</span> Clear filters</a>
         </div>
     </div>
 </form>
@@ -160,6 +178,7 @@ require __DIR__ . '/includes/header.php';
     <?php require __DIR__ . '/includes/shop_results.php'; ?>
 </div>
 
-<script src="<?= BASE_URL ?>assets/js/shop-live.js" defer></script>
+<!-- ?v=<file time>: when the file changes, the address changes, so browsers can't keep using an old cached copy -->
+<script src="<?= BASE_URL ?>assets/js/shop-live.js?v=<?= filemtime(__DIR__ . '/assets/js/shop-live.js') ?>" defer></script>
 
 <?php require __DIR__ . '/includes/footer.php'; ?>

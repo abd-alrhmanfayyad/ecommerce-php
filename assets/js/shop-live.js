@@ -4,6 +4,12 @@ let timer;
 let controller;
 
 async function updateResults() {
+    // The same browser checks as the Apply button (price pattern): show the browser's message and don't search
+    if (!form.checkValidity()) {
+        form.reportValidity();
+        return;
+    }
+
     controller?.abort();
     const request = new AbortController();
     controller = request;

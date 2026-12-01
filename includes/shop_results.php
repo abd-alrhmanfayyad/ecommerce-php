@@ -8,7 +8,11 @@
 /** @var int $total_pages */
 /** @var int $page */
 /** @var array $filters */
+/** @var string $price_error */
 ?>
+<?php if ($price_error): ?>
+    <div class="alert alert-warning py-2"><?= e($price_error) ?></div>
+<?php endif; ?>
 <p class="text-muted"><?= e($total) ?> <?= $total == 1 ? 'product' : 'products' ?> found</p>
 
 <!-- Results -->
