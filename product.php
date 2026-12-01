@@ -89,8 +89,15 @@ $stmt = $pdo->prepare(
 $stmt->execute([$slug]);
 $product = $stmt->fetch();
 
-$images  = [];
-$related = [];
+// Start values. The page below uses these only when the product is found, but giving them
+// a value here means they exist on every path (and the editor stops "possible undefined" warnings).
+$images       = [];
+$related      = [];
+$percent_off  = 0;
+$review_stats = ['review_count' => 0, 'avg_rating' => null];
+$reviews      = [];
+$can_review   = false;
+$my_review    = false;   // false = no review yet
 
 if (!$product) {
     // 404 = "this page doesn't exist", so browsers and Google don't treat it as a real page
@@ -100,7 +107,6 @@ if (!$product) {
     $page_title = $product['name'];
 
     // Percent off for the red badge, e.g. 149 -> 129 = 13
-    $percent_off = 0;
     if ($product['discount_price'] !== null) {
         $percent_off = (int) round(($product['price'] - $product['discount_price']) / $product['price'] * 100);
     }
@@ -132,8 +138,6 @@ if (!$product) {
     $reviews = $stmt->fetchAll();
 
     // Can I review it? Do I have a review already? (only when logged in)
-    $can_review = false;
-    $my_review  = false;   // false = no review yet
     if (isset($_SESSION['user_id'])) {
         $can_review = has_received_product($pdo, $_SESSION['user_id'], $product['id']);
         $stmt = $pdo->prepare('SELECT rating, comment FROM reviews WHERE user_id = ? AND product_id = ?');
