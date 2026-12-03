@@ -22,7 +22,7 @@ This is **version 1**, written on purpose in plain **procedural PHP** (one file 
 ### Admin panel (`/admin`, own login page)
 - **Separate admin login** at `admin/login.php`. Only admins can log in there, and the customer login page refuses admins.
 - **Dashboard:** 4 KPI cards (revenue, orders, active products, customers), revenue bars for the last 6 months, low-stock alerts, the 5 newest orders with a one-click "next step" button. Every number is calculated from the tables on each visit.
-- **Products:** add, edit, soft delete, main image upload, **extra gallery photos** (up to 5 per upload, 8 per product, delete one by one), stock, featured toggle.
+- **Products:** add, edit, soft delete, main image upload, **extra gallery photos** (up to 8 per product, delete one by one), stock, featured toggle.
 - **Categories:** add, edit, delete (blocked while the category has products), slug, thumbnail, product count.
 - **Orders:** all orders with a status filter, order details with customer and shipping info, status changes in fixed steps, cancelling puts the stock back, printable invoice.
 - **Customers:** every customer with phone, join date, number of orders and money spent, and a **block / unblock** button. A blocked customer can't log in or place an order.

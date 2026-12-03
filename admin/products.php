@@ -52,8 +52,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_p
 
     if (!$files) {
         $errors[] = 'Choose at least one photo.';
-    } elseif (count($files) > 5) {
-        $errors[] = 'Upload up to 5 photos at a time.';
     }
 
     // Check the whole batch before moving any files
@@ -87,8 +85,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_p
             );
             $stmt->execute([$product['id']]);
             $gallery_info = $stmt->fetch();
-            if ($gallery_info['photo_count'] + count($files) > 8) {
-                $errors[] = 'A product can have up to 8 extra photos.';
+            if ($gallery_info['photo_count'] + count($files) > MAX_GALLERY_PHOTOS) {
+                $errors[] = 'A product can have up to ' . MAX_GALLERY_PHOTOS . ' extra photos.';
             }
         }
 
@@ -518,7 +516,7 @@ require __DIR__ . '/../includes/admin_nav.php';
                     <label for="gallery" class="form-label">Extra photos</label>
                     <input type="file" id="gallery" name="gallery[]" class="form-control"
                         multiple accept="image/jpeg,image/png,image/webp" aria-describedby="gallery_help">
-                    <div id="gallery_help" class="form-text">Up to 5 photos at a time, max 8 per product</div>
+                    <div id="gallery_help" class="form-text">Up to <?= e(MAX_GALLERY_PHOTOS) ?> extra photos per product</div>
                 </div>
                 <button type="submit" class="btn btn-dark">Upload photos</button>
             </form>

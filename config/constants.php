@@ -15,6 +15,7 @@ define('LOW_STOCK_LIMIT', 5);
 
 // Uploads
 define('MAX_UPLOAD_SIZE', 2 * 1024 * 1024);                         
+define('MAX_GALLERY_PHOTOS', 8);
 define('ALLOWED_IMAGE_TYPES', ['image/jpeg', 'image/png', 'image/webp']);
 define('UPLOAD_PATH', ROOT_PATH . 'assets/uploads/');                   
 define('UPLOAD_URL',   BASE_URL. 'assets/uploads/'); 
