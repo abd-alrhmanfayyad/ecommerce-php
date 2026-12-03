@@ -354,7 +354,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $old['is_featured'],
                 $image_url,
             ]);
-            set_flash('success', 'Product added.');
+            // Open the new product's edit page so extra photos can be added right away
+            set_flash('success', 'Product added. Now you can add more photos.');
+            redirect('admin/products.php?edit=' . (int) $pdo->lastInsertId());
         }
         redirect('admin/products.php');
     }
