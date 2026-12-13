@@ -21,6 +21,53 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+// Our form fields are single strings. Multi-file uploads are handled separately in $_FILES.
+foreach ([$_GET, $_POST] as $fields) {
+    foreach ($fields as $field) {
+        if (!is_string($field) || str_contains($field, "\0")) {
+            http_response_code(400);
+            exit('Invalid form field.');
+        }
+    }
+}
+
+// Only whole decimal numbers, within the unsigned INT range. Zero is optional.
+function whole_number(string $value, int $min = 1, int $max = 4294967295): int|false
+{
+    if (!ctype_digit($value) || strlen($value) > 10 || $value < $min || $value > $max) {
+        return false;
+    }
+    return (int) $value;
+}
+
+function valid_money(string $value, bool $allowZero = false, float $max = MAX_PRICE): bool
+{
+    return preg_match('/^[0-9]{1,8}(\.[0-9]{1,2})?$/D', $value)
+        && ($allowZero || $value > 0) && $value <= $max;
+}
+
+// Keep invalid input visible so the customer can correct it.
+function normalize_phone(string $phone): string
+{
+    if (strlen($phone) > 20 || !preg_match('/^' . MOBILE_PATTERN . '$/D', $phone)) {
+        return $phone;
+    }
+    $digits = str_replace([' ', '-'], '', $phone);
+    return '+962' . substr($digits, -9);
+}
+
+function valid_phone(string $phone): bool
+{
+    return (bool) preg_match('/^\+9627[789][0-9]{7}$/D', $phone);
+}
+
+// Ignore invalid sale prices even on older records.
+function sale_price(array $product): ?string
+{
+    $sale = $product['discount_price'];
+    return $sale > 0 && $sale < $product['price'] ? $sale : null;
+}
+
 // Send the browser to another page of the site, e.g. redirect('auth/login.php').
 function redirect(string $page): never
 {
@@ -83,7 +130,7 @@ function make_slug(string $text): string
 // Check an uploaded image. Returns an error message, or '' when the image is OK.
 function image_error(array $file): string
 {
-    if ($file['error'] !== UPLOAD_ERR_OK) {
+    if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
         return 'The upload failed. Please try again.';
     }
     if ($file['size'] > MAX_UPLOAD_SIZE) {
@@ -106,10 +153,17 @@ function save_image(array $file, string $folder): string
     $type = mime_content_type($file['tmp_name']);
     $name = bin2hex(random_bytes(16)) . '.' . $extensions[$type];   // random name + the REAL extension
 
-    if (!is_dir(UPLOAD_PATH . $folder)) {
-        mkdir(UPLOAD_PATH . $folder, 0755, true);   // create the folder the first time
+    $directory = UPLOAD_PATH . $folder;
+    if (!is_dir($directory)) {
+        @mkdir($directory, 0755, true);
+        // Another upload may have created the folder at the same time.
+        if (!is_dir($directory)) {
+            throw new RuntimeException('Cannot create upload folder.');
+        }
     }
-    move_uploaded_file($file['tmp_name'], UPLOAD_PATH . $folder . '/' . $name);
+    if (!@move_uploaded_file($file['tmp_name'], $directory . '/' . $name)) {
+        throw new RuntimeException('Cannot save image.');
+    }
     return $folder . '/' . $name;
 }
 
@@ -166,27 +220,121 @@ function cart_set(PDO $pdo, int $product_id, int $qty): void
 
 // After login: move the guest cart into the user's saved cart (same product -> the amounts are added).
 // Returns how many pieces were moved (0 = the guest cart was empty), so login.php can tell the customer.
-function cart_merge(PDO $pdo, int $user_id): int
+function cart_merge(PDO $pdo): int
 {
     if (empty($_SESSION['cart'])) {
         return 0;
     }
-    $stmt = $pdo->prepare(
-        'INSERT INTO cart_items (user_id, product_id, quantity) VALUES (?, ?, ?)
-         ON DUPLICATE KEY UPDATE quantity = quantity + ?'
-    );
-    foreach ($_SESSION['cart'] as $product_id => $qty) {
-        $stmt->execute([$user_id, $product_id, $qty, $qty]);
+    $saved = cart_get($pdo);
+    $moved = 0;
+    $stmt = $pdo->prepare('SELECT stock_qty FROM products WHERE id = ? AND deleted_at IS NULL');
+    foreach ($_SESSION['cart'] as $id => $qty) {
+        $stmt->execute([$id]);
+        $stock = (int) $stmt->fetchColumn();
+        $previous = $saved[$id] ?? 0;
+        $newQty = min($stock, $previous + $qty);
+        cart_set($pdo, $id, $newQty);
+        $moved += max(0, $newQty - $previous);
     }
-    $moved = array_sum($_SESSION['cart']);
-    unset($_SESSION['cart']);   // the guest cart is in the database now
+    unset($_SESSION['cart']);
     return $moved;
 }
 
-// How many pieces are in the cart, e.g. 2 mice + 1 keyboard = 3 (for "Cart (3)" in the navbar)
+// Use the same stock limits for the navbar and the full cart.
+function available_cart_items(PDO $pdo, array $cart, bool $stockOnly = false): array
+{
+    if (!$cart) {
+        return [];
+    }
+
+    $marks = implode(',', array_fill(0, count($cart), '?'));
+    $from = "FROM products WHERE id IN ($marks) AND deleted_at IS NULL AND price > 0";
+    if ($stockOnly) {
+        $sql = "SELECT id, stock_qty $from";
+    } else {
+        $sql = "SELECT id, name, slug, image_url, price, discount_price, stock_qty $from ORDER BY name";
+    }
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute(array_keys($cart));
+
+    $items = [];
+    foreach ($stmt as $item) {
+        $item['quantity'] = min($cart[$item['id']], $item['stock_qty']);
+        if ($item['quantity'] > 0) {
+            $items[] = $item;
+        }
+    }
+    return $items;
+}
+
+// Count available units without changing the cart on unrelated pages.
 function cart_count(PDO $pdo): int
 {
-    return array_sum(cart_get($pdo));
+    $items = available_cart_items($pdo, cart_get($pdo), true);
+    return array_sum(array_column($items, 'quantity'));
+}
+
+// Rebuild prices from the catalog. Only the cart page repairs stale quantities and coupons.
+function cart_summary(PDO $pdo, bool $repair = true): array
+{
+    $cart = cart_get($pdo);
+    $items = [];
+    $notices = [];
+    $subtotal = 0;
+    $count = 0;
+    foreach (available_cart_items($pdo, $cart) as $item) {
+        $id = $item['id'];
+        $qty = $item['quantity'];
+        if ($qty != $cart[$id]) {
+            $notices[] = $item['name'] . ' was reduced to the available stock of ' . $qty . '.';
+            if ($repair) {
+                cart_set($pdo, $id, $qty);
+            }
+        }
+        unset($cart[$id]);
+        $item['unit_price'] = sale_price($item) ?? $item['price'];
+        $item['line_total'] = round($item['unit_price'] * $qty, 2);
+        $subtotal += $item['line_total'];
+        $count += $qty;
+        $items[] = $item;
+    }
+
+    // Anything left is unavailable.
+    if ($cart) {
+        $notices[] = 'Unavailable items were removed from your cart.';
+        if ($repair) {
+            foreach ($cart as $id => $qty) {
+                cart_set($pdo, $id, 0);
+            }
+        }
+    }
+
+    $subtotal = round($subtotal, 2);
+    $coupon_code = $_SESSION['coupon'] ?? '';
+    $coupon_error = '';
+    $discount = 0;
+    if ($coupon_code !== '' && $items) {
+        $check = coupon_check($pdo, $coupon_code, $subtotal);
+        $coupon_error = $check['error'];
+        $discount = $check['discount'];
+    }
+    if (!$items || $coupon_error !== '') {
+        $coupon_code = '';
+        if ($repair) {
+            unset($_SESSION['coupon']);
+        }
+    }
+    $total = round($subtotal - $discount, 2);
+    return [
+        'items' => $items,
+        'count' => $count,
+        'notices' => $notices,
+        'subtotal' => $subtotal,
+        'coupon_code' => $coupon_code,
+        'coupon_error' => $coupon_error,
+        'discount' => $discount,
+        'total' => $total,
+    ];
 }
 
 // ---------- Coupon ----------
@@ -205,7 +353,8 @@ function coupon_check(PDO $pdo, string $code, float $subtotal): array
     $stmt->execute([$code]);
     $coupon = $stmt->fetch();
 
-    if (!$coupon || !$coupon['is_active']) {
+    if (!$coupon || !$coupon['is_active'] || $coupon['discount_value'] <= 0
+        || $coupon['min_order'] < 0 || ($coupon['discount_type'] === 'percent' && $coupon['discount_value'] > 100)) {
         return ['discount' => 0, 'error' => 'This coupon code is not valid.'];
     }
     if ($coupon['is_expired']) {

@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password  = $_POST['password'] ?? '';
 
     // Validation
-    if ($old_email === '' || $password === '') {
+    if (mb_strlen($old_email) > 150 || !filter_var($old_email, FILTER_VALIDATE_EMAIL) || $password === '') {
         $errors[] = 'Please enter your email and password.';
     }
 
@@ -54,7 +54,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['user_role'] = $user['role'];
 
             // Move the guest cart (session) into this user's saved cart (database)
-            $moved = cart_merge($pdo, $_SESSION['user_id']);
+            $guestCount = array_sum($_SESSION['cart'] ?? []);
+            $moved = cart_merge($pdo);
 
             // Tell the customer about the moved items, so the merge is never a surprise
             $message = 'Welcome back, ' . $user['full_name'] . '!';
@@ -62,6 +63,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $message .= ' We added ' . $moved . ($moved === 1 ? ' item' : ' items') . ' from before you logged in to your cart.';
             }
 
+            if ($moved < $guestCount) {
+                $message .= ' Some items were unavailable or exceeded current stock.';
+            }
             set_flash('success', $message);
 
             // Back to the page that asked for the login (e.g. checkout.php), otherwise the home page
@@ -75,8 +79,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 require __DIR__ . '/../includes/header.php';
 ?>
 <div class="row justify-content-center">
-    <div class="col-md-6 col-lg-5">
-        <h1 class="h3 mb-4">Log in</h1>
+    <div class="col-md-7 col-lg-5 auth-panel">
+        <div class="label-accent mb-2">Customer account</div>
+        <h1 class="h3 mb-3">Log in</h1>
 
         <?php if ($errors): ?>
             <div class="alert alert-danger">
@@ -96,7 +101,7 @@ require __DIR__ . '/../includes/header.php';
 
             <div class="mb-3">
                 <label for="email" class="form-label">Email</label>
-                <input type="email" id="email" name="email" class="form-control"
+                <input type="email" id="email" name="email" maxlength="150" class="form-control"
                     value="<?= e($old_email) ?>" required autofocus>
             </div>
             <div class="mb-4">

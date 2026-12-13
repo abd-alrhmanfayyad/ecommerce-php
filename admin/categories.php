@@ -13,7 +13,7 @@ $old = ['id' => 0, 'name' => '', 'description' => '', 'image_url' => null];   //
 // Edit mode: categories.php?edit=5 fills the form with category 5
 if (isset($_GET['edit'])) {
     $stmt = $pdo->prepare('SELECT id, name, description, image_url FROM categories WHERE id = ?');
-    $stmt->execute([(int) $_GET['edit']]);
+    $stmt->execute([whole_number($_GET['edit'])]);
     $found = $stmt->fetch();
     if (!$found) {
         set_flash('danger', 'Category not found.');
@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
     // Security first
     verify_csrf();
 
-    $id = (int) ($_POST['id'] ?? 0);
+    $id = whole_number($_POST['id'] ?? '');
     $stmt = $pdo->prepare('SELECT id, image_url FROM categories WHERE id = ?');
     $stmt->execute([$id]);
     $to_delete = $stmt->fetch();
@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM products WHERE category_id = ?');
     $stmt->execute([$id]);
     if ($stmt->fetchColumn() > 0) {
-        set_flash('danger', 'This category still has products. Move or delete them first.');
+        set_flash('danger', 'This category is linked to active or archived products and cannot be deleted.');
         redirect('admin/categories.php');
     }
 
@@ -59,7 +59,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
 
     // Read the inputs, and make the slug from the name
-    $old['id']          = (int) ($_POST['id'] ?? 0);   // 0 = add, a number = edit
+    $old['id']          = whole_number($_POST['id'] ?? '', 0);
+    if ($old['id'] === false) {
+        set_flash('danger', 'Invalid record ID.');
+        redirect('admin/categories.php');
+    }
     $old['name']        = trim($_POST['name'] ?? '');
     $old['description'] = trim($_POST['description'] ?? '');
     $slug = make_slug($old['name']);
@@ -80,13 +84,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Validation
     if ($old['name'] === '') {
         $errors[] = 'Name is required.';
-    } elseif (strlen($old['name']) > 100) {
+    } elseif (mb_strlen($old['name']) > 100) {
         $errors[] = 'Name is too long.';
     } elseif ($slug === '') {
         $errors[] = 'Name must contain English letters or numbers.';
     }
 
     // The image is optional: check it only if the admin chose a file
+    if (mb_strlen($old['description']) > 10000) {
+        $errors[] = 'Please shorten the description to 10,000 characters.';
+    }
+
     $image = $_FILES['image'] ?? null;
     $has_image = $image && $image['error'] !== UPLOAD_ERR_NO_FILE;
     if ($has_image) {
@@ -107,40 +115,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // Save, then flash + redirect
     if (!$errors) {
-        if ($current) {
-            // Edit: keep the old image, unless a new one was chosen
-            $image_url = $has_image ? save_image($image, 'categories') : $current['image_url'];
+        $image_url = null;
+        try {
+            $image_url = $has_image ? save_image($image, 'categories') : ($current['image_url'] ?? null);
+            if ($current) {
+                $stmt = $pdo->prepare(
+                    'UPDATE categories SET name = ?, slug = ?, description = ?, image_url = ? WHERE id = ?'
+                );
+                $stmt->execute([
+                    $old['name'],
+                    $slug,
+                    $old['description'] === '' ? null : $old['description'],
+                    $image_url,
+                    $old['id'],
+                ]);
 
-            $stmt = $pdo->prepare(
-                'UPDATE categories SET name = ?, slug = ?, description = ?, image_url = ? WHERE id = ?'
-            );
-            $stmt->execute([
-                $old['name'],
-                $slug,
-                $old['description'] === '' ? null : $old['description'],
-                $image_url,
-                $old['id'],
-            ]);
-
-            // A new image replaced the old one, so delete the OLD file
-            if ($has_image) {
-                delete_image($current['image_url']);
+                set_flash('success', 'Category updated.');
+            } else {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO categories (name, slug, description, image_url) VALUES (?, ?, ?, ?)'
+                );
+                $stmt->execute([
+                    $old['name'],
+                    $slug,
+                    $old['description'] === '' ? null : $old['description'],
+                    $image_url,
+                ]);
+                set_flash('success', 'Category added.');
             }
-            set_flash('success', 'Category updated.');
-        } else {
-            // Add: save the image only now, when everything else is OK
-            $image_url = $has_image ? save_image($image, 'categories') : null;
-
-            $stmt = $pdo->prepare(
-                'INSERT INTO categories (name, slug, description, image_url) VALUES (?, ?, ?, ?)'
-            );
-            $stmt->execute([
-                $old['name'],
-                $slug,
-                $old['description'] === '' ? null : $old['description'],
-                $image_url,
-            ]);
-            set_flash('success', 'Category added.');
+        } catch (RuntimeException $error) {
+            if ($has_image && $image_url) {
+                delete_image($image_url);
+            }
+            set_flash('danger', 'Could not save the category. Check the image and try again.');
+            redirect('admin/categories.php');
+        }
+        if ($current && $has_image) {
+            delete_image($current['image_url']);
         }
         redirect('admin/categories.php');
     }
@@ -150,7 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $stmt = $pdo->prepare(
     'SELECT c.id, c.name, c.slug, c.image_url, COUNT(p.id) AS product_count
      FROM categories c
-     LEFT JOIN products p ON p.category_id = c.id AND p.deleted_at IS NULL
+     LEFT JOIN products p ON p.category_id = c.id
      GROUP BY c.id
      ORDER BY c.name'
 );
@@ -188,7 +199,7 @@ require __DIR__ . '/../includes/admin_nav.php';
             </div>
             <div class="mb-3">
                 <label for="description" class="form-label">Description <span class="text-muted">(optional)</span></label>
-                <textarea id="description" name="description" class="form-control" rows="2"><?= e($old['description']) ?></textarea>
+                <textarea id="description" name="description" maxlength="10000" class="form-control" rows="2"><?= e($old['description']) ?></textarea>
             </div>
             <div class="mb-3">
                 <label for="image" class="form-label">Image <span class="text-muted">(optional, JPG / PNG / WEBP, max 2 MB)</span></label>
@@ -210,13 +221,14 @@ require __DIR__ . '/../includes/admin_nav.php';
     </div>
 </div>
 
+<div class="table-responsive">
 <table class="table table-bordered align-middle">
     <thead class="table-light">
         <tr>
             <th>Image</th>
             <th>Name</th>
             <th>Slug</th>
-            <th>Products</th>
+            <th>Products incl. archived</th>
             <th>Actions</th>
         </tr>
     </thead>
@@ -247,4 +259,5 @@ require __DIR__ . '/../includes/admin_nav.php';
         <?php endforeach; ?>
     </tbody>
 </table>
+</div>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

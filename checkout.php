@@ -15,72 +15,41 @@ if (!isset($_SESSION['user_id'])) {
     redirect('auth/login.php');
 }
 
+if (($_SESSION['user_role'] ?? '') !== 'customer') {
+    set_flash('danger', 'Checkout requires a customer account.');
+    redirect('cart.php');
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verify_csrf();
+}
+
 // A customer the admin blocked can still look around, but can't place an order.
 // (We ask the database, because the admin may have blocked him after he logged in.)
-$stmt = $pdo->prepare('SELECT status FROM users WHERE id = ?');
+$stmt = $pdo->prepare("SELECT status, phone FROM users WHERE id = ? AND role = 'customer'");
 $stmt->execute([$_SESSION['user_id']]);
-if ($stmt->fetchColumn() !== 'active') {
+$customer = $stmt->fetch();
+if (!$customer || $customer['status'] !== 'active') {
     set_flash('danger', 'Your account has been blocked.');
     redirect('cart.php');
 }
 
-// The cart with fresh prices and stock (the same ONE query as cart.php)
-$cart = cart_get($pdo);
-if (!$cart) {
-    set_flash('danger', 'Your cart is empty.');
+// A changed cart must be reviewed before placing an order.
+$summary = cart_summary($pdo, false);
+$items = $summary['items'];
+$subtotal = $summary['subtotal'];
+$discount = $summary['discount'];
+$total = $summary['total'];
+$coupon_code = $summary['coupon_code'];
+if (!$items || $summary['notices'] || $summary['coupon_error'] || $subtotal > MAX_ORDER) {
+    set_flash('danger', 'Check your cart before placing an order.');
     redirect('cart.php');
 }
-
-$ids          = array_keys($cart);
-$placeholders = implode(', ', array_fill(0, count($ids), '?'));
-$stmt = $pdo->prepare(
-    "SELECT id, name, stock_qty, COALESCE(discount_price, price) AS unit_price
-     FROM products
-     WHERE id IN ($placeholders) AND deleted_at IS NULL
-     ORDER BY name"
-);
-$stmt->execute($ids);
-
-$items    = [];
-$subtotal = 0;
-$cart_ok  = true;
-foreach ($stmt->fetchAll() as $item) {
-    $item['quantity']   = $cart[$item['id']];
-    $item['line_total'] = $item['unit_price'] * $item['quantity'];
-    $subtotal          += $item['line_total'];
-    $items[]            = $item;
-    if ($item['quantity'] > $item['stock_qty']) {
-        $cart_ok = false;   // less stock now than in the cart
-    }
-}
-
-// Something changed since the cart page (a deleted product, less stock)? Back to the cart:
-// it fixes itself and explains what changed
-if (!$cart_ok || count($items) !== count($cart)) {
-    set_flash('danger', 'Some items in your cart changed. Please check your cart, then check out again.');
-    redirect('cart.php');
-}
-
-// The coupon, checked again (it may have expired since the cart page)
-$coupon_code = $_SESSION['coupon'] ?? '';
-$discount    = 0;
-if ($coupon_code !== '') {
-    $check = coupon_check($pdo, $coupon_code, $subtotal);
-    if ($check['error'] !== '') {
-        unset($_SESSION['coupon']);
-        set_flash('danger', $check['error'] . ' The coupon was removed.');
-        redirect('cart.php');
-    }
-    $discount = $check['discount'];
-}
-$total = round($subtotal - $discount, 2);
 
 // The form starts with the phone number from the customer's account
-$stmt = $pdo->prepare('SELECT phone FROM users WHERE id = ?');
-$stmt->execute([$_SESSION['user_id']]);
 $old    = [
     'address'        => '',
-    'phone'          => (string) $stmt->fetchColumn(),
+    'phone'          => (string) $customer['phone'],
     'payment_method' => 'cod',
     'card_name'      => '',
     'card_expiry'    => '',
@@ -101,7 +70,9 @@ $addresses = $stmt->fetchAll();
 $old['address_id'] = $addresses ? (string) $addresses[0]['id'] : 'new';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    verify_csrf();
+    if (($_POST['order_total'] ?? '') !== number_format($total, 2, '.', '')) {
+        $errors[] = 'Your order total changed. Review it before placing your order.';
+    }
 
     $old['payment_method'] = $_POST['payment_method'] ?? '';
     $address_choice        = $_POST['address_id'] ?? 'new';   // a saved address id, or "new"
@@ -110,27 +81,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // A new address, typed into the form
         $old['address_id'] = 'new';
         $old['address']    = trim($_POST['address'] ?? '');
-        $old['phone']      = trim($_POST['phone'] ?? '');
+        $old['phone']      = normalize_phone(trim($_POST['phone'] ?? ''));
 
         // Validation
         if ($old['address'] === '') {
             $errors[] = 'Please enter your shipping address.';
-        } elseif (strlen($old['address']) > 500) {
+        } elseif (mb_strlen($old['address']) > 500) {
             $errors[] = 'The address is too long (max 500 characters).';
         }
-        if (!preg_match('/^[0-9+\- ]{7,20}$/', $old['phone'])) {   // digits, +, - and spaces, 7 to 20 of them
-            $errors[] = 'Please enter a valid phone number.';
+        if (!valid_phone($old['phone'])) {
+            $errors[] = 'Enter a Jordanian mobile number such as 0791234567.';
         }
     } else {
         // A saved address: only its id comes from the form. The text is read from the database,
         // and ONLY when the address is his ("AND user_id = ?"): the id of someone else's address finds nothing.
         $stmt = $pdo->prepare('SELECT id, address, phone FROM addresses WHERE id = ? AND user_id = ?');
-        $stmt->execute([(int) $address_choice, $_SESSION['user_id']]);
+        $stmt->execute([whole_number($address_choice), $_SESSION['user_id']]);
         $saved = $stmt->fetch();
         if ($saved) {
             $old['address_id'] = (string) $saved['id'];
             $old['address']    = $saved['address'];   // the order keeps a COPY of the text, so deleting
-            $old['phone']      = $saved['phone'];     // the address later never changes an old order
+            $old['phone']      = normalize_phone($saved['phone']);
+            if (!valid_phone($old['phone'])) {
+                $errors[] = 'This saved address needs a valid Jordanian mobile number. Choose a new address.';
+            }
         } else {
             $errors[] = 'Please choose a shipping address.';
         }
@@ -147,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $card_number        = preg_replace('/[\s-]+/', '', $_POST['card_number'] ?? '');   // "4242 4242 ..." -> "42424242..."
         $card_cvc           = trim($_POST['card_cvc'] ?? '');
 
-        if ($old['card_name'] === '' || strlen($old['card_name']) > 100) {
+        if ($old['card_name'] === '' || mb_strlen($old['card_name']) > 100) {
             $errors[] = 'Please enter the name on the card.';
         }
         if (!preg_match('/^\d{16}$/', $card_number)) {
@@ -168,16 +142,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $pdo->beginTransaction();   // from here, nothing is final until commit()
 
+            // Confirm the account is still eligible when the transaction starts.
+            $stmt = $pdo->prepare("SELECT id FROM users WHERE id = ? AND role = 'customer' AND status = 'active' FOR UPDATE");
+            $stmt->execute([$_SESSION['user_id']]);
+            if (!$stmt->fetchColumn()) {
+                throw new Exception('Checkout requires an active customer account.');
+            }
+
+            // Lock this customer's cart until commit. A second checkout must still have the same items.
+            $stmt = $pdo->prepare('SELECT product_id, quantity FROM cart_items WHERE user_id = ? FOR UPDATE');
+            $stmt->execute([$_SESSION['user_id']]);
+            $database_cart = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+            $expected_cart = [];
+            foreach ($items as $item) {
+                $expected_cart[$item['id']] = $item['quantity'];
+            }
+            // Compare product IDs and quantities regardless of the order of the rows.
+            if ($database_cart != $expected_cart) {
+                throw new Exception('Your cart changed. Review the items and try again.');
+            }
+
             // 1) Take the stock. "AND stock_qty >= ?" stops it from going below 0,
             //    even if another customer bought the last piece one second ago
             $stmt = $pdo->prepare(
                 'UPDATE products SET stock_qty = stock_qty - ?
-                 WHERE id = ? AND stock_qty >= ? AND deleted_at IS NULL'
+                 WHERE id = ? AND stock_qty >= ? AND deleted_at IS NULL AND price = ? AND discount_price <=> ?'
             );
             foreach ($items as $item) {
-                $stmt->execute([$item['quantity'], $item['id'], $item['quantity']]);
+                $stmt->execute([$item['quantity'], $item['id'], $item['quantity'], $item['price'], $item['discount_price']]);
                 if ($stmt->rowCount() === 0) {
-                    throw new Exception('Sorry, ' . $item['name'] . ' just sold out. Your order was not placed.');
+                    throw new Exception('Sorry, ' . $item['name'] . ' changed price or stock. Your order was not placed.');
                 }
             }
 
@@ -216,7 +210,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->commit();   // save all 4 steps together
         } catch (PDOException $e) {
             // A database error: undo every step above, as if nothing happened
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             error_log($e->getMessage());
             set_flash('danger', 'Something went wrong, so your order was not placed. Please try again.');
             redirect('cart.php');
@@ -252,6 +248,7 @@ require __DIR__ . '/includes/header.php';
         <form method="POST" class="card">
             <div class="card-body">
                 <?= csrf_field() ?>
+                <input type="hidden" name="order_total" value="<?= number_format($total, 2, '.', '') ?>">
 
                 <h2 class="h5 mb-3">Shipping</h2>
 
@@ -292,8 +289,8 @@ require __DIR__ . '/includes/header.php';
                     </div>
                     <div class="mb-4">
                         <label for="phone" class="form-label">Phone</label>
-                        <input type="tel" id="phone" name="phone" class="form-control" value="<?= e($old['phone']) ?>"
-                            maxlength="20" pattern="[0-9+\- ]{7,20}" required placeholder="0791234567" <?= $is_new ? '' : 'disabled' ?>>
+                        <input type="tel" title="Jordanian mobile, e.g. 0791234567 or +962791234567" pattern="<?= e(MOBILE_PATTERN) ?>" id="phone" name="phone" class="form-control" value="<?= e($old['phone']) ?>"
+                            maxlength="20" required placeholder="0791234567" <?= $is_new ? '' : 'disabled' ?>>
                     </div>
                 </div>
 
@@ -316,23 +313,23 @@ require __DIR__ . '/includes/header.php';
                     <div class="mb-3">
                         <label for="card_name" class="form-label">Name on card</label>
                         <input type="text" id="card_name" name="card_name" class="form-control" value="<?= e($old['card_name']) ?>"
-                            maxlength="100" autocomplete="off" <?= $is_card ? 'required' : '' ?>>
+                            maxlength="100" autocomplete="off" <?= $is_card ? 'required' : 'disabled' ?>>
                     </div>
                     <div class="mb-3">
                         <label for="card_number" class="form-label">Card number</label>
                         <input type="text" id="card_number" name="card_number" class="form-control" inputmode="numeric"
-                            maxlength="19" placeholder="4242 4242 4242 4242" autocomplete="off" <?= $is_card ? 'required' : '' ?>>
+                            maxlength="19" placeholder="4242 4242 4242 4242" autocomplete="off" <?= $is_card ? 'required' : 'disabled' ?>>
                     </div>
                     <div class="row g-3">
                         <div class="col-6">
                             <label for="card_expiry" class="form-label">Expiry</label>
                             <input type="text" id="card_expiry" name="card_expiry" class="form-control" value="<?= e($old['card_expiry']) ?>"
-                                maxlength="5" placeholder="MM/YY" pattern="(0[1-9]|1[0-2])/[0-9]{2}" autocomplete="off" <?= $is_card ? 'required' : '' ?>>
+                                maxlength="5" placeholder="MM/YY" pattern="(0[1-9]|1[0-2])/[0-9]{2}" autocomplete="off" <?= $is_card ? 'required' : 'disabled' ?>>
                         </div>
                         <div class="col-6">
                             <label for="card_cvc" class="form-label">CVC</label>
                             <input type="text" id="card_cvc" name="card_cvc" class="form-control" inputmode="numeric"
-                                maxlength="3" placeholder="123" pattern="[0-9]{3}" autocomplete="off" <?= $is_card ? 'required' : '' ?>>
+                                maxlength="3" placeholder="123" pattern="[0-9]{3}" autocomplete="off" <?= $is_card ? 'required' : 'disabled' ?>>
                         </div>
                     </div>
                 </div>
@@ -381,6 +378,8 @@ require __DIR__ . '/includes/header.php';
             const isCard = document.getElementById('pay_card').checked;
             cardFields.classList.toggle('d-none', !isCard);
             cardFields.querySelectorAll('input').forEach(function(input) {
+                if (!isCard) input.value = '';
+                input.disabled = !isCard;
                 input.required = isCard;
             });
         });

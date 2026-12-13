@@ -9,15 +9,26 @@
 /** @var int $page */
 /** @var array $filters */
 /** @var string $price_error */
+/** @var string $sort */
 ?>
 <?php if ($price_error): ?>
     <div class="alert alert-warning py-2"><?= e($price_error) ?></div>
 <?php endif; ?>
-<p class="text-muted"><?= e($total) ?> <?= $total == 1 ? 'product' : 'products' ?> found</p>
+<div class="card shop-toolbar">
+    <span role="status"><?= $total ?> <?= $total === 1 ? 'product' : 'products' ?> found</span>
+    <div class="d-flex align-items-center gap-2">
+        <label for="sort" class="text-nowrap">Sort by</label>
+        <select id="sort" name="sort" form="shop-filters" class="form-select form-select-sm">
+            <option value="newest" <?= $sort === 'newest' ? 'selected' : '' ?>>Newest</option>
+            <option value="price_asc" <?= $sort === 'price_asc' ? 'selected' : '' ?>>Price: low to high</option>
+            <option value="price_desc" <?= $sort === 'price_desc' ? 'selected' : '' ?>>Price: high to low</option>
+            <option value="rating" <?= $sort === 'rating' ? 'selected' : '' ?>>Best rated</option>
+        </select>
+    </div>
+</div>
 
-<!-- Results -->
 <?php if ($products): ?>
-    <div class="row g-3 mb-4">
+    <div class="shop-grid">
         <?php foreach ($products as $product): ?>
             <?php require __DIR__ . '/product_card.php'; ?>
         <?php endforeach; ?>
@@ -29,10 +40,10 @@
 <!-- Page links (only when there is more than one page) -->
 <?php if ($total_pages > 1): ?>
     <nav aria-label="Pages">
-        <ul class="pagination justify-content-center">
+        <ul class="pagination flex-wrap gap-2 justify-content-center">
             <?php for ($i = 1; $i <= $total_pages; $i++): ?>
                 <li class="page-item <?= $i === $page ? 'active' : '' ?>">
-                    <a class="page-link" href="<?= e(BASE_URL) ?>shop.php?<?= e(http_build_query($filters + ['page' => $i])) ?>"><?= e($i) ?></a>
+                    <a class="page-link rounded-3" <?= $i === $page ? 'aria-current="page"' : '' ?> href="<?= e(BASE_URL) ?>shop.php?<?= e(http_build_query($filters + ['page' => $i])) ?>"><?= e($i) ?></a>
                 </li>
             <?php endfor; ?>
         </ul>

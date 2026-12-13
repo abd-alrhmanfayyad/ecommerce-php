@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // Never trust the form: the product must be real and not deleted
     $stmt = $pdo->prepare('SELECT id, slug FROM products WHERE id = ? AND deleted_at IS NULL');
-    $stmt->execute([(int) ($_POST['product_id'] ?? 0)]);
+    $stmt->execute([whole_number($_POST['product_id'] ?? '')]);
     $reviewed = $stmt->fetch();
     if (!$reviewed) {
         set_flash('danger', 'Product not found.');
@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         // Validation: 1 to 5 stars, and an optional comment (max 1000 letters)
-        $rating  = filter_var($_POST['rating'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 5]]);
+        $rating  = whole_number($_POST['rating'] ?? '', 1, 5);
         $comment = trim($_POST['comment'] ?? '');
         if ($rating === false) {
             set_flash('danger', 'Please choose 1 to 5 stars.');
@@ -69,8 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $comment = $comment === '' ? null : $comment;   // empty comment = NULL
         $stmt->execute([$reviewed['id'], $_SESSION['user_id'], $rating, $comment, $rating, $comment]);
 
-        // rowCount(): 1 = a new row was added, 2 = the old row was changed, 0 = nothing changed
-        set_flash('success', $stmt->rowCount() === 1 ? 'Thanks! Your review was added.' : 'Your review was updated.');
+        set_flash('success', 'Thanks! Your review was saved.');
         redirect($back);
     }
 
@@ -93,7 +92,6 @@ $product = $stmt->fetch();
 // a value here means they exist on every path (and the editor stops "possible undefined" warnings).
 $images       = [];
 $related      = [];
-$percent_off  = 0;
 $review_stats = ['review_count' => 0, 'avg_rating' => null];
 $reviews      = [];
 $can_review   = false;
@@ -106,10 +104,7 @@ if (!$product) {
 } else {
     $page_title = $product['name'];
 
-    // Percent off for the red badge, e.g. 149 -> 129 = 13
-    if ($product['discount_price'] !== null) {
-        $percent_off = (int) round(($product['price'] - $product['discount_price']) / $product['price'] * 100);
-    }
+    $product['discount_price'] = sale_price($product);
 
     // Gallery: the main image first (the album cover), then the extra photos (the inner pages)
     if ($product['image_url']) {
@@ -188,7 +183,7 @@ require __DIR__ . '/includes/header.php';
         </ol>
     </nav>
 
-    <div class="row g-4 mb-5">
+    <div class="row g-3 mb-4 product-details">
         <!-- Gallery (Bootstrap carousel: arrows only when there is more than one photo) -->
         <div class="col-md-6">
             <?php if ($images): ?>
@@ -204,8 +199,7 @@ require __DIR__ . '/includes/header.php';
                     <div class="carousel-inner">
                         <?php foreach ($images as $i => $image): ?>
                             <div class="carousel-item <?= $i === 0 ? 'active' : '' ?>">
-                                <img src="<?= e(UPLOAD_URL . $image) ?>" class="d-block w-100" alt="<?= e($product['name']) ?>"
-                                     style="height: 400px; object-fit: contain;">
+                                <img src="<?= e(UPLOAD_URL . $image) ?>" class="d-block w-100" alt="<?= e($product['name']) ?>">
                             </div>
                         <?php endforeach; ?>
                     </div>
@@ -221,7 +215,7 @@ require __DIR__ . '/includes/header.php';
                     <?php endif; ?>
                 </div>
             <?php else: ?>
-                <div class="border rounded bg-light text-muted d-flex align-items-center justify-content-center" style="height: 400px;">No image</div>
+                <div class="border rounded bg-light text-muted d-flex align-items-center justify-content-center" >No image</div>
             <?php endif; ?>
         </div>
 
@@ -242,11 +236,11 @@ require __DIR__ . '/includes/header.php';
                 </a>
             </p>
 
-            <p class="fs-4 mb-2">
+            <p class="fs-4 mb-2 text-accent">
                 <?php if ($product['discount_price'] !== null): ?>
                     <del class="text-muted fs-6"><?= e($product['price']) ?></del>
                     <strong><?= e($product['discount_price']) ?> <?= CURRENCY ?></strong>
-                    <span class="badge text-bg-danger fs-6 align-middle">-<?= $percent_off ?>%</span>
+                    <span class="badge text-bg-danger fs-6 align-middle">Save <?= number_format($product['price'] - $product['discount_price'], 2) ?> <?= CURRENCY ?></span>
                 <?php else: ?>
                     <strong><?= e($product['price']) ?> <?= CURRENCY ?></strong>
                 <?php endif; ?>
@@ -264,7 +258,7 @@ require __DIR__ . '/includes/header.php';
 
             <!-- Add to cart (sent to cart.php). The amount can't be more than the stock -->
             <?php if ($product['stock_qty'] > 0): ?>
-                <form method="POST" action="<?= BASE_URL ?>cart.php" class="d-flex gap-2 mb-4" style="max-width: 300px;">
+                <form method="POST" action="<?= BASE_URL ?>cart.php" data-cart class="d-flex gap-2 mb-4" style="max-width: 300px;">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="add">
                     <input type="hidden" name="product_id" value="<?= $product['id'] ?>">

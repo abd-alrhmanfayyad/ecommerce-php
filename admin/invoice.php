@@ -8,7 +8,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth_guard.php';
 
-$order_id = filter_var($_GET['id'] ?? '', FILTER_VALIDATE_INT);
+$order_id = whole_number($_GET['id'] ?? '');
 $stmt = $pdo->prepare(
     'SELECT o.id, o.order_number, o.subtotal, o.discount_amount, o.total_amount, o.coupon_code,
             o.shipping_address, o.shipping_phone, o.payment_method, o.status, o.created_at,
@@ -43,9 +43,10 @@ $order_items = $stmt->fetchAll();
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Invoice <?= e($order['order_number']) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="<?= BASE_URL ?>assets/css/style.css" rel="stylesheet" media="screen">
 </head>
 <body>
-<main class="container py-4" style="max-width: 800px;">
+<main class="container py-4 invoice" style="max-width: 800px;">
     <!-- Buttons (not printed) -->
     <div class="d-flex justify-content-between mb-4 d-print-none">
         <a href="<?= BASE_URL ?>admin/orders.php?id=<?= $order['id'] ?>" class="btn btn-link px-0">&larr; Back to the order</a>
@@ -81,6 +82,7 @@ $order_items = $stmt->fetchAll();
     </div>
 
     <!-- Lines -->
+    <div class="table-responsive">
     <table class="table">
         <thead>
             <tr>
@@ -103,6 +105,7 @@ $order_items = $stmt->fetchAll();
             <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 
     <!-- Totals -->
     <div class="ms-auto" style="max-width: 300px;">

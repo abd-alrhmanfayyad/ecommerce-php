@@ -94,7 +94,7 @@ require __DIR__ . '/../includes/admin_nav.php';
 
 <!-- KPI cards -->
 <div class="row g-3 mb-4">
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-6 col-xl-3">
         <div class="card h-100 border-0 border-start border-4 border-warning shadow-sm">
             <div class="card-body">
                 <div class="text-muted small">Total revenue</div>
@@ -103,7 +103,7 @@ require __DIR__ . '/../includes/admin_nav.php';
             </div>
         </div>
     </div>
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-6 col-xl-3">
         <div class="card h-100 border-0 border-start border-4 border-primary shadow-sm">
             <div class="card-body">
                 <div class="text-muted small">Total orders</div>
@@ -112,7 +112,7 @@ require __DIR__ . '/../includes/admin_nav.php';
             </div>
         </div>
     </div>
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-6 col-xl-3">
         <div class="card h-100 border-0 border-start border-4 border-success shadow-sm">
             <div class="card-body">
                 <div class="text-muted small">Active products</div>
@@ -123,7 +123,7 @@ require __DIR__ . '/../includes/admin_nav.php';
             </div>
         </div>
     </div>
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-6 col-xl-3">
         <div class="card h-100 border-0 border-start border-4 border-info shadow-sm">
             <div class="card-body">
                 <div class="text-muted small">Customers</div>
@@ -140,7 +140,7 @@ require __DIR__ . '/../includes/admin_nav.php';
         <div class="card h-100 shadow-sm">
             <div class="card-body">
                 <h2 class="h6 mb-3">Monthly revenue (last 6 months)</h2>
-                <div class="d-flex align-items-end gap-3 pt-4 border-bottom" style="height: 220px;">
+                <div class="revenue-chart d-flex align-items-end gap-3 pt-4 border-bottom" style="height: 220px;">
                     <?php foreach ($months as $month => $revenue): ?>
                         <?php
                         // Bar height = this month / the biggest month * 100 (no dividing by 0 when there are no orders)

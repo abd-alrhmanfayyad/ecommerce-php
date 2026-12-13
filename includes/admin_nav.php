@@ -47,12 +47,12 @@ $current_page = basename($_SERVER['SCRIPT_NAME']);
 
     <!-- Right side: top bar + the page itself -->
     <div class="admin-content flex-grow-1">
-        <div class="bg-white border-bottom px-4 py-3 d-flex justify-content-between align-items-center">
+        <div class="bg-white border-bottom px-3 py-2 gap-2 flex-wrap d-flex justify-content-between align-items-center">
             <span class="text-muted small">Admin / <?= e($admin_tabs[$current_page] ?? 'Admin') ?></span>
             <span class="small">Admin: <strong><?= e($_SESSION['user_name']) ?></strong></span>
         </div>
 
-        <main class="p-4">
+        <main class="p-2 p-md-3 p-xl-4">
         <?php if ($flash): ?>
             <div class="alert alert-<?= e($flash['type']) ?>"><?= e($flash['message']) ?></div>
         <?php endif; ?>

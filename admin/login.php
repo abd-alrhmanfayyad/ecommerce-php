@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $old_email = trim($_POST['email'] ?? '');
     $password  = $_POST['password'] ?? '';
 
-    if ($old_email === '' || $password === '') {
+    if (mb_strlen($old_email) > 150 || !filter_var($old_email, FILTER_VALIDATE_EMAIL) || $password === '') {
         $errors[] = 'Please enter your email and password.';
     }
 
@@ -64,7 +64,7 @@ $flash = get_flash();   // e.g. "Please log in first." from auth_guard.php, or "
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="<?= BASE_URL ?>assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>" rel="stylesheet">
 </head>
-<body class="d-flex min-vh-100">
+<body class="d-flex min-vh-100 admin-login">
 <div class="row g-0 flex-grow-1">
     <!-- Left: a dark side like the admin sidebar (hidden on phones) -->
     <aside class="col-md-5 col-lg-4 bg-dark text-white d-none d-md-flex flex-column justify-content-center p-5">
@@ -104,7 +104,7 @@ $flash = get_flash();   // e.g. "Please log in first." from auth_guard.php, or "
 
                 <div class="mb-3">
                     <label for="email" class="form-label">Email</label>
-                    <input type="email" id="email" name="email" class="form-control"
+                    <input type="email" id="email" name="email" maxlength="150" class="form-control"
                         value="<?= e($old_email) ?>" required autofocus>
                 </div>
                 <div class="mb-4">

@@ -7,8 +7,8 @@ This is **version 1**, written on purpose in plain **procedural PHP** (one file 
 ## Features
 
 ### Storefront (customers)
-- **Home:** hero banner from the newest featured product, promo strip from the newest active coupon, featured products, top categories, latest arrivals.
-- **Search box in the navbar** on every store page, plus the **Shop** page.
+- **Home:** Bootstrap carousel with up to three in-stock featured products, active coupon, top categories, featured products and latest arrivals.
+- **Navbar search** suggests up to five products after two characters. Enter opens the full Shop results.
 - **Shop:** **live search** (the cards update while you type, without reloading the page), category filter, min/max price, sorting (newest, price low to high, price high to low, **best rated**), pagination. The address bar keeps the filters, so a refresh or a shared link shows the same results.
 - **Product page:** photo gallery (main image + extra photos), SKU, price with discount badge, stock label (In stock / Low stock / Out of stock), description, average rating, reviews, related products.
 - **Reviews:** only a customer who **received** the product (a delivered order) can review it. One review per customer per product (1 to 5 stars + a comment), which he can edit or delete. Stars show on the product cards.
@@ -46,10 +46,17 @@ Orange and dark theme (Bootstrap 5 variables in `assets/css/style.css`), store n
    ```
    (If you use another folder name, change `BASE_URL` in `config/constants.php`.)
 2. Open the **XAMPP Control Panel** and start **Apache** and **MySQL**.
-3. Open **phpMyAdmin** (http://localhost/phpmyadmin) → **Import** → choose `database.sql` → **Import**.
-   The file creates the `ecommerce_php` database by itself, so you don't need to create or select a database first.
-   Importing it again resets all the data.
-4. Check the database login in `config/database.php`. The default is the XAMPP default: user `root`, empty password.
+3. Use your existing database. **Never re-import database.sql over existing data.** It drops the database.
+4. Create `config/db_config.php` locally. Start the file with `<?php` and define these five string constants using your local settings. Git ignores this file. Keep it private, use a dedicated database account and rotate any real credentials previously committed.
+
+   | PHP constant | What to set |
+   |---|---|
+   | `DB_HOST` | Database server hostname or IP address |
+   | `DB_NAME` | Name of the existing store database |
+   | `DB_USER` | Database account username |
+   | `DB_PASS` | Password for that account |
+   | `DB_CHARSET` | Connection character set, normally `utf8mb4` |
+
 5. Open the store: **http://localhost/ecommerce-php/**
 6. Open the admin panel: **http://localhost/ecommerce-php/admin/login.php**
 
@@ -66,12 +73,20 @@ Uploaded images are saved in `assets/uploads/`. The folders are created automati
 - **Simulated card:** `4242 4242 4242 4242`, any future date (MM/YY), any 3-digit CVC. No real payment happens, and card details are never saved.
 - The seed products have no images. Add images from **Admin → Products → Edit** (main image and extra photos).
 
+## How the cart works
+
+- The product forms post the product ID, quantity and CSRF token. The browser requests JSON with Fetch. Without JavaScript, the same PHP handler redirects to the cart.
+- PHP reads prices and stock from MariaDB. The cart_summary() function totals available units, checks the coupon and rounds amounts to two decimals. The browser displays the returned badge and cart HTML.
+- Checkout accepts active customers only. It reads the cart again, checks the submitted total for changes and locks the cart inside a transaction. A conditional stock update must succeed for each product before the order can be committed.
+- An admin status update must match the previous status before cancellation can restore stock. Both changes share a transaction.
+- New Jordanian mobile numbers use +962 followed by the nine-digit mobile number. Registration and profile phones are optional. Shipping requires a valid number.
+
 ## Demo flow
 
 1. Log in at **`admin/login.php`** as the admin → **Products** → add a product with a main image, then **Edit** it and upload 2 extra photos.
 2. Log out, **register** a customer account and log in at the normal login page.
 3. **Shop:** type in the search box (the results change while you type), filter by category or price, then add products to the cart.
-4. **Cart:** apply the coupon `SAVE10`.
+4. **Cart:** try the current homepage coupon above its minimum. Reduce the quantity below the threshold and check that PHP removes the discount.
 5. **My account:** add a shipping address.
 6. **Checkout:** the saved address is already selected. Choose a payment method and place the order. The stock goes down (see **Admin → Products** or the dashboard).
 7. Log in as the admin → **Orders** → open the order and move it to *Processing*, *Shipped*, then *Delivered*. The customer sees each new status in **My orders**. Click **Print invoice** for the invoice.
@@ -126,6 +141,7 @@ On a real HTTPS server, set `'secure' => true` in the session cookie settings in
 ```
 ecommerce-php/
 ├── config/
+│   ├── db_config.php      # private database settings (ignored by Git)
 │   ├── database.php       # PDO connection ($pdo)
 │   └── constants.php      # site URL, paths, currency, upload rules, order statuses
 ├── includes/
@@ -134,6 +150,7 @@ ecommerce-php/
 │   ├── auth_guard.php     # admin-only pages
 │   ├── admin_nav.php      # admin sidebar
 │   ├── product_card.php   # one product card (home, shop, related products)
+│   ├── cart_contents.php  # cart view for full-page and Fetch requests
 │   └── shop_results.php   # the shop results (used by shop.php and by live search)
 ├── auth/                  # register.php, login.php, logout.php (customers)
 ├── admin/
@@ -147,7 +164,7 @@ ecommerce-php/
 │   └── coupons.php        # coupons (add, on/off, usage)
 ├── assets/
 │   ├── css/style.css      # theme
-│   └── js/shop-live.js    # live search on the shop page
+│   └── js/                # cart.js, navbar-search.js, shop-live.js
 ├── index.php              # home page
 ├── shop.php               # catalog with live search, filters and pagination
 ├── product.php            # product details, gallery and reviews

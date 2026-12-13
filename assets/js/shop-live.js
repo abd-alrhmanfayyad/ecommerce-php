@@ -1,29 +1,31 @@
 const form = document.querySelector('#shop-filters');
 const results = document.querySelector('#shop-results');
+// The navbar is the only visible keyword input on Shop.
+const keyword = document.querySelector('#nav-search input[name="q"]');
+keyword.value = form.elements.q.value;
 let timer;
 let controller;
 
 async function updateResults() {
-    // The same browser checks as the Apply button (price pattern): show the browser's message and don't search
+    controller?.abort();
+    const error = document.querySelector('#shop-error');
+    error.textContent = '';
+    form.elements.q.value = keyword.value.trim();
     if (!form.checkValidity()) {
-        form.reportValidity();
+        error.textContent = 'Use prices from 0 to 1,000,000 with up to two decimal places.';
         return;
     }
 
-    controller?.abort();
     const request = new AbortController();
     controller = request;
 
-    const params = new URLSearchParams(new FormData(form));
-    for (const [name, value] of new URLSearchParams(params)) {
-        if (value === '') {
-            params.delete(name);
-        }
-    }
-    params.delete('page');
-    // The server uses Newest when the URL has no sort filter.
-    if (params.get('sort') === 'newest') {
-        params.delete('sort');
+    // Only include active filters. Newest is the default and each search starts on page 1.
+    const params = new URLSearchParams();
+    const fields = new FormData(form);
+    for (const [name, value] of fields) {
+        if (value === '') continue;
+        if (name === 'sort' && value === 'newest') continue;
+        params.append(name, value);
     }
 
     const query = params.toString();
@@ -34,7 +36,7 @@ async function updateResults() {
     try {
         const response = await fetch(form.action + '?' + params, { signal: request.signal });
         if (!response.ok) {
-            return;
+            throw new Error();
         }
 
         const html = await response.text();
@@ -42,10 +44,12 @@ async function updateResults() {
             return;
         }
 
+        const sorting = document.activeElement.id === 'sort';
         results.innerHTML = html;
+        if (sorting) document.querySelector('#sort').focus({ preventScroll: true });
         history.replaceState(null, '', url);
     } catch {
-        // Leave the current results in place so the customer can still use Apply.
+        if (!request.signal.aborted) error.textContent = 'Could not refresh results. Check your connection and try again.';
     } finally {
         if (controller === request) {
             results.style.opacity = '1';
@@ -54,16 +58,43 @@ async function updateResults() {
     }
 }
 
-document.querySelector('#q').addEventListener('input', () => {
+// Wait until typing pauses. Radio and sort changes apply immediately.
+function scheduleResults() {
     clearTimeout(timer);
-    // Cancel now so old results cannot appear during the typing delay.
     controller?.abort();
     timer = setTimeout(updateResults, 300);
+}
+
+function applyFilters(event) {
+    event.preventDefault();
+    clearTimeout(timer);
+    updateResults();
+}
+
+keyword.addEventListener('input', scheduleResults);
+keyword.form.addEventListener('submit', function (event) {
+    keyword.blur();
+    applyFilters(event);
+});
+form.addEventListener('submit', applyFilters);
+form.addEventListener('input', function (event) {
+    if (event.target.type === 'radio') {
+        applyFilters(event);
+    } else {
+        scheduleResults();
+    }
 });
 
-form.addEventListener('change', (event) => {
-    if (event.target.matches('#category, #sort, #min, #max')) {
-        clearTimeout(timer);
-        updateResults();
-    }
+// The sort select belongs to the filter form and lives in the refreshed toolbar.
+results.addEventListener('change', function (event) {
+    if (event.target.id === 'sort') applyFilters(event);
+});
+
+document.querySelector('#clear-filters').addEventListener('click', function (event) {
+    keyword.value = '';
+    form.querySelector('input[name="category"][value=""]').checked = true;
+    form.elements.min.value = '';
+    form.elements.max.value = '';
+    form.elements.sort.value = 'newest';
+    applyFilters(event);
 });

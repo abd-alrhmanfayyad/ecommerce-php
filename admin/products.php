@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_p
     // Security first
     verify_csrf();
 
-    $product_id = (int) filter_var($_POST['product_id'] ?? 0, FILTER_VALIDATE_INT);
+    $product_id = whole_number($_POST['product_id'] ?? '');
     $gallery = $_FILES['gallery'] ?? [];
     $files = [];
 
@@ -102,10 +102,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_p
             $image_url = save_image($file, 'products');
             $saved_images[] = $image_url;
 
-            // The helper returns a path even if moving the uploaded file failed
-            if (!is_file(UPLOAD_PATH . $image_url)) {
-                throw new RuntimeException('Could not move an uploaded product photo.');
-            }
             $stmt->execute([$product['id'], $image_url, $sort_order]);
             $sort_order++;
         }
@@ -132,7 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
     // Security first
     verify_csrf();
 
-    $photo_id = (int) filter_var($_POST['photo_id'] ?? 0, FILTER_VALIDATE_INT);
+    $photo_id = whole_number($_POST['photo_id'] ?? '');
 
     // Use the saved path and product id from the database
     $stmt = $pdo->prepare('SELECT id, product_id, image_url FROM product_images WHERE id = ?');
@@ -162,7 +158,7 @@ if (isset($_GET['edit'])) {
         'SELECT id, category_id, name, sku, description, price, discount_price, stock_qty, is_featured, image_url
          FROM products WHERE id = ? AND deleted_at IS NULL'
     );
-    $stmt->execute([(int) $_GET['edit']]);
+    $stmt->execute([whole_number($_GET['edit'])]);
     $found = $stmt->fetch();
     if (!$found) {
         set_flash('danger', 'Product not found.');
@@ -179,7 +175,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
     // Soft delete = hide the row, don't DELETE it: old orders still point to this product,
     // and the product can come back with its image (so the image file is NOT deleted)
     $stmt = $pdo->prepare('UPDATE products SET deleted_at = NOW() WHERE id = ? AND deleted_at IS NULL');
-    $stmt->execute([(int) ($_POST['id'] ?? 0)]);
+    $stmt->execute([whole_number($_POST['id'] ?? '')]);
 
     if ($stmt->rowCount() === 0) {
         set_flash('danger', 'Product not found.');
@@ -196,7 +192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggl
 
     // 1 - is_featured flips it in one query: 1 becomes 0, and 0 becomes 1
     $stmt = $pdo->prepare('UPDATE products SET is_featured = 1 - is_featured WHERE id = ? AND deleted_at IS NULL');
-    $stmt->execute([(int) ($_POST['id'] ?? 0)]);
+    $stmt->execute([whole_number($_POST['id'] ?? '')]);
 
     if ($stmt->rowCount() === 0) {
         set_flash('danger', 'Product not found.');
@@ -212,8 +208,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
 
     // Read the inputs
-    $old['id']             = (int) ($_POST['id'] ?? 0);
-    $old['category_id']    = (int) ($_POST['category_id'] ?? 0);
+    $old['id']             = whole_number($_POST['id'] ?? '', 0);
+    if ($old['id'] === false) {
+        set_flash('danger', 'Invalid record ID.');
+        redirect('admin/products.php');
+    }
+    $old['category_id']    = whole_number($_POST['category_id'] ?? '');
     $old['name']           = trim($_POST['name'] ?? '');
     $old['sku']            = strtoupper(trim($_POST['sku'] ?? ''));   // capitals: 'st-001' and 'ST-001' are one code
     $old['description']    = trim($_POST['description'] ?? '');
@@ -223,15 +223,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $old['is_featured']    = isset($_POST['is_featured']) ? 1 : 0;   // an unticked checkbox isn't sent at all
     $slug = make_slug($old['name']);
 
+    $old['original_stock'] = $_POST['original_stock'] ?? '';
+
     // Editing? Load the product first
     $current = null;
     if ($old['id'] > 0) {
-        $stmt = $pdo->prepare('SELECT id, image_url FROM products WHERE id = ? AND deleted_at IS NULL');
+        $stmt = $pdo->prepare('SELECT id, image_url, stock_qty FROM products WHERE id = ? AND deleted_at IS NULL');
         $stmt->execute([$old['id']]);
         $current = $stmt->fetch();
         if (!$current) {
             set_flash('danger', 'Product not found.');
             redirect('admin/products.php');
+        }
+        if (whole_number($old['original_stock'], 0) !== (int) $current['stock_qty']) {
+            set_flash('danger', 'Stock changed while you were editing. Review the current product and try again.');
+            redirect('admin/products.php?edit=' . $old['id']);
         }
         $old['image_url'] = $current['image_url'];
     }
@@ -239,14 +245,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Validation
     if ($old['name'] === '') {
         $errors[] = 'Name is required.';
-    } elseif (strlen($old['name']) > 150) {
+    } elseif (mb_strlen($old['name']) > 150) {
         $errors[] = 'Name is too long.';
     } elseif ($slug === '') {
         $errors[] = 'Name must contain English letters or numbers.';
     }
     if ($old['sku'] === '') {
         $errors[] = 'SKU is required.';
-    } elseif (strlen($old['sku']) > 50) {
+    } elseif (mb_strlen($old['sku']) > 50) {
         $errors[] = 'SKU is too long.';
     }
 
@@ -257,24 +263,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Please choose a category.';
     }
 
-    $price = filter_var($old['price'], FILTER_VALIDATE_FLOAT);
-    if ($price === false || $price <= 0 || $price > 1000000) {
-        $errors[] = 'Price must be a number from 0.01 to 1,000,000.';
+    $price = $old['price'];
+    if (!valid_money($price)) {
+        $errors[] = 'Price must be 0.01 to 1,000,000 with at most two decimal places.';
+    }
+    $discount = $old['discount_price'] === '' ? null : $old['discount_price'];
+    if ($discount !== null && (!valid_money($discount) || $discount >= $price)) {
+        $errors[] = 'Discount price must be positive, below the price and have at most two decimals.';
     }
 
-    $discount = null;
-    if ($old['discount_price'] !== '') {
-        $discount = filter_var($old['discount_price'], FILTER_VALIDATE_FLOAT);
-        if ($discount === false || $discount <= 0) {
-            $errors[] = 'Discount price must be a number bigger than 0.';
-        } elseif ($price !== false && $discount >= $price) {
-            $errors[] = 'Discount price must be less than the price.';
-        }
-    }
-
-    $stock = filter_var($old['stock_qty'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 1000000]]);
+    $stock = whole_number($old['stock_qty'], 0, MAX_STOCK);
     if ($stock === false) {
         $errors[] = 'Stock must be a whole number (0 or more).';
+    }
+
+    if (mb_strlen($old['description']) > 10000) {
+        $errors[] = 'Please shorten the description to 10,000 characters.';
     }
 
     $image = $_FILES['image'] ?? null;
@@ -305,58 +309,67 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$errors) {
         $description = $old['description'] === '' ? null : $old['description'];
 
-        if ($current) {
-            // Edit
-            $image_url = $has_image ? save_image($image, 'products') : $current['image_url'];
+        $image_url = null;
+        try {
+            $image_url = $has_image ? save_image($image, 'products') : ($current['image_url'] ?? null);
+            if ($current) {
+                // Reject a sale or stock change that happened after we loaded the form.
+                $stmt = $pdo->prepare(
+                    'UPDATE products
+                     SET category_id = ?, name = ?, sku = ?, slug = ?, description = ?,
+                         price = ?, discount_price = ?, stock_qty = ?, is_featured = ?, image_url = ?
+                     WHERE id = ? AND stock_qty = ? AND deleted_at IS NULL'
+                );
+                $stmt->execute([
+                    $old['category_id'],
+                    $old['name'],
+                    $old['sku'],
+                    $slug,
+                    $description,
+                    $price,
+                    $discount,
+                    $stock,
+                    $old['is_featured'],
+                    $image_url,
+                    $old['id'],
+                    $old['original_stock'],
+                ]);
+                if ($stmt->rowCount() !== 1) {
+                    throw new RuntimeException('Stock changed while saving.');
+                }
 
-            $stmt = $pdo->prepare(
-                'UPDATE products
-                 SET category_id = ?, name = ?, sku = ?, slug = ?, description = ?,
-                     price = ?, discount_price = ?, stock_qty = ?, is_featured = ?, image_url = ?
-                 WHERE id = ?'
-            );
-            $stmt->execute([
-                $old['category_id'],
-                $old['name'],
-                $old['sku'],
-                $slug,
-                $description,
-                $price,
-                $discount,
-                $stock,
-                $old['is_featured'],
-                $image_url,
-                $old['id'],
-            ]);
-
-            if ($has_image) {
-                delete_image($current['image_url']);
+                set_flash('success', 'Product updated.');
+            } else {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO products
+                     (category_id, name, sku, slug, description, price, discount_price, stock_qty, is_featured, image_url)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                );
+                $stmt->execute([
+                    $old['category_id'],
+                    $old['name'],
+                    $old['sku'],
+                    $slug,
+                    $description,
+                    $price,
+                    $discount,
+                    $stock,
+                    $old['is_featured'],
+                    $image_url,
+                ]);
+                // Open the new product's edit page so extra photos can be added right away
+                set_flash('success', 'Product added. Now you can add more photos.');
+                redirect('admin/products.php?edit=' . (int) $pdo->lastInsertId());
             }
-            set_flash('success', 'Product updated.');
-        } else {
-            // Add
-            $image_url = $has_image ? save_image($image, 'products') : null;
-
-            $stmt = $pdo->prepare(
-                'INSERT INTO products
-                 (category_id, name, sku, slug, description, price, discount_price, stock_qty, is_featured, image_url)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            );
-            $stmt->execute([
-                $old['category_id'],
-                $old['name'],
-                $old['sku'],
-                $slug,
-                $description,
-                $price,
-                $discount,
-                $stock,
-                $old['is_featured'],
-                $image_url,
-            ]);
-            // Open the new product's edit page so extra photos can be added right away
-            set_flash('success', 'Product added. Now you can add more photos.');
-            redirect('admin/products.php?edit=' . (int) $pdo->lastInsertId());
+        } catch (RuntimeException $error) {
+            if ($has_image && $image_url) {
+                delete_image($image_url);
+            }
+            set_flash('danger', 'Could not save the changes. Reload the record and check the image or stock.');
+            redirect('admin/products.php');
+        }
+        if ($current && $has_image) {
+            delete_image($current['image_url']);
         }
         redirect('admin/products.php');
     }
@@ -411,6 +424,7 @@ require __DIR__ . '/../includes/admin_nav.php';
         <form method="POST" action="<?= BASE_URL ?>admin/products.php" enctype="multipart/form-data">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="save">
+            <input type="hidden" name="original_stock" value="<?= e($old['original_stock'] ?? $old['stock_qty']) ?>">
             <input type="hidden" name="id" value="<?= e($old['id']) ?>">
 
             <div class="row">
@@ -440,24 +454,24 @@ require __DIR__ . '/../includes/admin_nav.php';
             <div class="row">
                 <div class="col-md-4 mb-3">
                     <label for="price" class="form-label">Price (<?= CURRENCY ?>)</label>
-                    <input type="number" id="price" name="price" class="form-control" step="any" min="0.01" max="1000000"
+                    <input type="number" id="price" name="price" class="form-control" step="0.01" min="0.01" max="<?= MAX_PRICE ?>"
                         value="<?= e($old['price']) ?>" required>
                 </div>
                 <div class="col-md-4 mb-3">
                     <label for="discount_price" class="form-label">Discount price <span class="text-muted">(optional)</span></label>
-                    <input type="number" id="discount_price" name="discount_price" class="form-control" step="any" min="0.01"
+                    <input type="number" id="discount_price" name="discount_price" class="form-control" step="0.01" min="0.01" max="<?= MAX_PRICE ?>"
                         value="<?= e($old['discount_price']) ?>">
                 </div>
                 <div class="col-md-4 mb-3">
                     <label for="stock_qty" class="form-label">Stock</label>
-                    <input type="number" id="stock_qty" name="stock_qty" class="form-control" step="1" min="0" max="1000000"
+                    <input type="number" id="stock_qty" name="stock_qty" class="form-control" step="1" min="0" max="<?= MAX_STOCK ?>"
                         value="<?= e($old['stock_qty']) ?>" required>
                 </div>
             </div>
 
             <div class="mb-3">
                 <label for="description" class="form-label">Description <span class="text-muted">(optional)</span></label>
-                <textarea id="description" name="description" class="form-control" rows="3"><?= e($old['description']) ?></textarea>
+                <textarea id="description" name="description" maxlength="10000" class="form-control" rows="3"><?= e($old['description']) ?></textarea>
             </div>
             <div class="mb-3">
                 <label for="image" class="form-label">Image <span class="text-muted">(optional, JPG / PNG / WEBP, max 2 MB)</span></label>
@@ -527,6 +541,7 @@ require __DIR__ . '/../includes/admin_nav.php';
 <?php endif; ?>
 
 <!-- Products table -->
+<div class="table-responsive">
 <table class="table table-bordered align-middle">
     <thead class="table-light">
         <tr>
@@ -591,4 +606,5 @@ require __DIR__ . '/../includes/admin_nav.php';
         <?php endforeach; ?>
     </tbody>
 </table>
+</div>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

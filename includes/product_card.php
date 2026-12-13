@@ -6,30 +6,31 @@
 
 /** @var array $product */
 
-// Percent off for the red badge, e.g. 149 -> 129 = 13
+$product['discount_price'] = sale_price($product);
 $percent_off = 0;
 if ($product['discount_price'] !== null) {
-    $percent_off = (int) round(($product['price'] - $product['discount_price']) / $product['price'] * 100);
+    $percent_off = (int) round(100 * (1 - $product['discount_price'] / $product['price']));
+    $percent_off = min(99, $percent_off);
 }
 
 $product_url = BASE_URL . 'product.php?slug=' . $product['slug'];
 ?>
 <div class="col-6 col-md-3">
     <div class="card h-100 store-card">
-        <!-- Image with the category (left) and discount (right) badges on top -->
+        <!-- Product image and sale badge -->
         <a href="<?= e($product_url) ?>" class="position-relative d-block text-decoration-none">
             <?php if ($product['image_url']): ?>
-                <img src="<?= e(UPLOAD_URL . $product['image_url']) ?>" class="card-img-top product-img" alt="<?= e($product['name']) ?>">
+                <img src="<?= e(UPLOAD_URL . $product['image_url']) ?>" loading="lazy" class="card-img-top product-img" alt="<?= e($product['name']) ?>">
             <?php else: ?>
                 <div class="card-img-top product-img bg-light text-muted d-flex align-items-center justify-content-center">No image</div>
             <?php endif; ?>
-            <span class="badge text-bg-dark position-absolute top-0 start-0 m-2"><?= e($product['category_name']) ?></span>
             <?php if ($percent_off > 0): ?>
                 <span class="badge text-bg-danger position-absolute top-0 end-0 m-2">-<?= $percent_off ?>%</span>
             <?php endif; ?>
         </a>
 
         <div class="card-body d-flex flex-column">
+            <div class="card-category"><?= e($product['category_name']) ?></div>
             <h3 class="h6 card-title">
                 <a href="<?= e($product_url) ?>" class="text-decoration-none text-dark"><?= e($product['name']) ?></a>
             </h3>
@@ -63,7 +64,7 @@ $product_url = BASE_URL . 'product.php?slug=' . $product['slug'];
 
             <!-- Add to cart: 1 piece, sent to cart.php (no amount box on the card) -->
             <?php if ($product['stock_qty'] > 0): ?>
-                <form method="POST" action="<?= BASE_URL ?>cart.php" class="mt-2">
+                <form method="POST" action="<?= BASE_URL ?>cart.php" class="mt-2" data-cart>
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="add">
                     <input type="hidden" name="product_id" value="<?= $product['id'] ?>">

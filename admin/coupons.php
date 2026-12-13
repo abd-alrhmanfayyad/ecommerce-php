@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggl
     // Security first
     verify_csrf();
 
-    $id = (int) ($_POST['id'] ?? 0);
+    $id = whole_number($_POST['id'] ?? '');
     $stmt = $pdo->prepare('SELECT id, code, is_active, expires_at < NOW() AS is_expired FROM coupons WHERE id = ?');
     $stmt->execute([$id]);
     $coupon = $stmt->fetch();
@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add')
     $old['expires_at']     = trim($_POST['expires_at'] ?? '');
 
     // Validation
-    if (!preg_match('/^[A-Z0-9]{3,20}$/', $old['code'])) {
+    if (!preg_match('/^' . COUPON_PATTERN . '$/D', $old['code'])) {
         $errors[] = 'The code must be 3 to 20 English letters or numbers (no spaces).';
     }
 
@@ -63,22 +63,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add')
         $errors[] = 'Choose the discount type.';
     }
 
-    $value = filter_var($old['discount_value'], FILTER_VALIDATE_FLOAT);
-    if ($value === false || $value <= 0) {
-        $errors[] = 'The discount must be a number bigger than 0.';
+    $value = $old['discount_value'];
+    if (!valid_money($value, false, MAX_ORDER)) {
+        $errors[] = 'Enter a positive discount up to 99,999,999.99 with at most two decimals.';
     } elseif ($old['discount_type'] === 'percent' && $value > 100) {
         $errors[] = 'A percent discount can\'t be more than 100%.';
     }
 
     // Min order is optional: empty means 0 (any order)
-    $min_order = $old['min_order'] === '' ? 0 : filter_var($old['min_order'], FILTER_VALIDATE_FLOAT);
-    if ($min_order === false || $min_order < 0) {
-        $errors[] = 'The minimum order must be 0 or more.';
+    $min_order = $old['min_order'] === '' ? '0' : $old['min_order'];
+    if (!valid_money($min_order, true, MAX_ORDER)) {
+        $errors[] = 'Minimum order must be 0 to 99,999,999.99 with at most two decimals.';
     }
 
     // The last day must be a real date (Y-m-d from the date box), today or later
-    $last_day = DateTime::createFromFormat('Y-m-d', $old['expires_at']);
-    if (!$last_day || $last_day->format('Y-m-d') !== $old['expires_at']) {
+    $last_day = date_create_from_format('Y-m-d', $old['expires_at']);
+    // PHP can roll an impossible day into the next month. Check the exact date.
+    if (!$last_day || date_format($last_day, 'Y-m-d') !== $old['expires_at']) {
         $errors[] = 'Choose the last day of the coupon.';
     } elseif ($old['expires_at'] < date('Y-m-d')) {
         $errors[] = 'The last day can\'t be in the past.';
@@ -150,7 +151,7 @@ require __DIR__ . '/../includes/admin_nav.php';
                 <div class="col-sm-6 col-xl-3">
                     <label for="code" class="form-label">Code</label>
                     <input type="text" id="code" name="code" class="form-control text-uppercase" maxlength="20"
-                        pattern="[A-Za-z0-9]{3,20}" placeholder="SAVE10" value="<?= e($old['code']) ?>" required>
+                        pattern="<?= e(COUPON_PATTERN) ?>" placeholder="SAVE10" value="<?= e($old['code']) ?>" required>
                 </div>
                 <div class="col-sm-6 col-xl-2">
                     <label for="discount_type" class="form-label">Type</label>
@@ -162,12 +163,12 @@ require __DIR__ . '/../includes/admin_nav.php';
                 <div class="col-sm-4 col-xl-2">
                     <label for="discount_value" class="form-label">Discount</label>
                     <input type="number" id="discount_value" name="discount_value" class="form-control"
-                        step="any" min="0.01" value="<?= e($old['discount_value']) ?>" required>
+                        step="0.01" max="<?= MAX_ORDER ?>" min="0.01" value="<?= e($old['discount_value']) ?>" required>
                 </div>
                 <div class="col-sm-4 col-xl-2">
                     <label for="min_order" class="form-label">Min order <span class="text-muted">(<?= CURRENCY ?>)</span></label>
                     <input type="number" id="min_order" name="min_order" class="form-control"
-                        step="any" min="0" placeholder="0" value="<?= e($old['min_order']) ?>">
+                        step="0.01" max="<?= MAX_ORDER ?>" min="0" placeholder="0" value="<?= e($old['min_order']) ?>">
                 </div>
                 <div class="col-sm-4 col-xl-3">
                     <label for="expires_at" class="form-label">Last day</label>

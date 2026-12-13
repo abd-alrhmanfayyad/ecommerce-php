@@ -40,16 +40,16 @@ if ($is_post && $action === 'profile') {
     verify_csrf();
 
     $profile['full_name'] = trim($_POST['full_name'] ?? '');
-    $profile['phone']     = trim($_POST['phone'] ?? '');
+    $profile['phone']     = normalize_phone(trim($_POST['phone'] ?? ''));
 
     if ($profile['full_name'] === '') {
         $errors['profile'][] = 'Full name is required.';
-    } elseif (strlen($profile['full_name']) > 100) {
+    } elseif (mb_strlen($profile['full_name']) > 100) {
         $errors['profile'][] = 'Full name is too long (max 100 characters).';
     }
     // The phone is optional here, but when it is filled it follows the same rule as checkout
-    if ($profile['phone'] !== '' && !preg_match('/^[0-9+\- ]{7,20}$/', $profile['phone'])) {
-        $errors['profile'][] = 'Please enter a valid phone number.';
+    if ($profile['phone'] !== '' && !valid_phone($profile['phone'])) {
+        $errors['profile'][] = 'Enter a Jordanian mobile number such as 0791234567.';
     }
 
     if (!$errors['profile']) {
@@ -100,18 +100,18 @@ if ($is_post && $action === 'add_address') {
 
     $new_address['label']   = trim($_POST['label'] ?? '');
     $new_address['address'] = trim($_POST['address'] ?? '');
-    $new_address['phone']   = trim($_POST['phone'] ?? '');
+    $new_address['phone']   = normalize_phone(trim($_POST['phone'] ?? ''));
 
-    if (strlen($new_address['label']) > 50) {
+    if (mb_strlen($new_address['label']) > 50) {
         $errors['address'][] = 'The label is too long (max 50 characters).';
     }
     if ($new_address['address'] === '') {
         $errors['address'][] = 'Please enter the address.';
-    } elseif (strlen($new_address['address']) > 500) {
+    } elseif (mb_strlen($new_address['address']) > 500) {
         $errors['address'][] = 'The address is too long (max 500 characters).';
     }
-    if (!preg_match('/^[0-9+\- ]{7,20}$/', $new_address['phone'])) {   // the same rule as checkout
-        $errors['address'][] = 'Please enter a valid phone number.';
+    if (!valid_phone($new_address['phone'])) {   // the same rule as checkout
+        $errors['address'][] = 'Enter a Jordanian mobile number such as 0791234567.';
     }
 
     // How many does he have? Max 5, and his first one becomes the default
@@ -145,7 +145,7 @@ if ($is_post && $action === 'default_address') {
 
     // Never trust the form: the address must be HIS
     $stmt = $pdo->prepare('SELECT id FROM addresses WHERE id = ? AND user_id = ?');
-    $stmt->execute([(int) ($_POST['address_id'] ?? 0), $user_id]);
+    $stmt->execute([whole_number($_POST['address_id'] ?? ''), $user_id]);
     $address = $stmt->fetch();
     if (!$address) {
         set_flash('danger', 'Address not found.');
@@ -167,7 +167,7 @@ if ($is_post && $action === 'delete_address') {
 
     // Never trust the form: the address must be HIS
     $stmt = $pdo->prepare('SELECT id, is_default FROM addresses WHERE id = ? AND user_id = ?');
-    $stmt->execute([(int) ($_POST['address_id'] ?? 0), $user_id]);
+    $stmt->execute([whole_number($_POST['address_id'] ?? ''), $user_id]);
     $address = $stmt->fetch();
     if (!$address) {
         set_flash('danger', 'Address not found.');
@@ -235,8 +235,8 @@ require __DIR__ . '/includes/header.php';
                     </div>
                     <div class="mb-3">
                         <label for="profile_phone" class="form-label">Phone <span class="text-muted">(optional)</span></label>
-                        <input type="tel" id="profile_phone" name="phone" class="form-control" maxlength="20"
-                            pattern="[0-9+\- ]{7,20}" value="<?= e($profile['phone']) ?>" placeholder="0791234567">
+                        <input type="tel" title="Jordanian mobile, e.g. 0791234567 or +962791234567" pattern="<?= e(MOBILE_PATTERN) ?>" id="profile_phone" name="phone" class="form-control" maxlength="20"
+                            value="<?= e($profile['phone']) ?>" placeholder="0791234567">
                     </div>
                     <button type="submit" class="btn btn-primary">Save profile</button>
                 </form>
@@ -293,7 +293,7 @@ require __DIR__ . '/includes/header.php';
 
         <?php foreach ($addresses as $address): ?>
             <div class="card mb-3 <?= $address['is_default'] ? 'border-dark' : '' ?>">
-                <div class="card-body d-flex justify-content-between align-items-start gap-3">
+                <div class="card-body d-flex flex-wrap justify-content-between align-items-start gap-3">
                     <div>
                         <strong><?= e($address['label'] ?: 'Address') ?></strong>
                         <?php if ($address['is_default']): ?>
@@ -358,8 +358,8 @@ require __DIR__ . '/includes/header.php';
                         </div>
                         <div class="mb-3">
                             <label for="address_phone" class="form-label">Phone</label>
-                            <input type="tel" id="address_phone" name="phone" class="form-control" maxlength="20"
-                                pattern="[0-9+\- ]{7,20}" value="<?= e($new_address['phone']) ?>" placeholder="0791234567" required>
+                            <input type="tel" title="Jordanian mobile, e.g. 0791234567 or +962791234567" pattern="<?= e(MOBILE_PATTERN) ?>" id="address_phone" name="phone" class="form-control" maxlength="20"
+                                value="<?= e($new_address['phone']) ?>" placeholder="0791234567" required>
                         </div>
                         <button type="submit" class="btn btn-primary">Save address</button>
                     </form>

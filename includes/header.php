@@ -20,7 +20,7 @@ $is_admin_page = basename(dirname($_SERVER['SCRIPT_NAME'])) === 'admin';
 <body class="d-flex flex-column min-vh-100">   <!-- (5) column layout: keeps the footer at the bottom -->
 <?php if (!$is_admin_page): ?>
     <?php require __DIR__ . '/navbar.php'; ?>
-    <main class="container py-4 flex-grow-1">
+    <main class="container py-3 flex-grow-1">
     <?php if ($flash): ?>
         <div class="alert alert-<?= e($flash['type']) ?>"><?= e($flash['message']) ?></div>
     <?php endif; ?>

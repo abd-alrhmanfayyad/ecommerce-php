@@ -17,19 +17,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Read the inputs
     $old['full_name'] = trim($_POST['full_name'] ?? '');
     $old['email']     = trim($_POST['email'] ?? '');
-    $old['phone']     = trim($_POST['phone'] ?? '');
+    $old['phone']     = normalize_phone(trim($_POST['phone'] ?? ''));
     $password         = $_POST['password'] ?? '';
     $password_confirm = $_POST['password_confirm'] ?? '';
 
     // Validation
-    if ($old['full_name'] === '') {
-        $errors[] = 'Full name is required.';
+    if ($old['full_name'] === '' || mb_strlen($old['full_name']) > 100) {
+        $errors[] = 'Enter your name (up to 100 characters).';
     }
-    if (!filter_var($old['email'], FILTER_VALIDATE_EMAIL)) {
+    if (mb_strlen($old['email']) > 150 || !filter_var($old['email'], FILTER_VALIDATE_EMAIL)) {
         $errors[] = 'Please enter a valid email.';
     }
-    if (strlen($old['phone']) > 20) {
-        $errors[] = 'Phone number is too long.';
+    if ($old['phone'] !== '' && !valid_phone($old['phone'])) {
+        $errors[] = 'Enter a Jordanian mobile number such as 0791234567.';
     }
     if (strlen($password) < 8) {
         $errors[] = 'Password must be at least 8 characters.';
@@ -69,8 +69,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 require __DIR__ . '/../includes/header.php';
 ?>
 <div class="row justify-content-center">
-    <div class="col-md-6 col-lg-5">
-        <h1 class="h3 mb-4">Create an account</h1>
+    <div class="col-md-7 col-lg-5 auth-panel">
+        <div class="label-accent mb-2">Customer account</div>
+        <h1 class="h3 mb-3">Create an account</h1>
 
         <?php if ($errors): ?>
             <div class="alert alert-danger">
@@ -87,17 +88,17 @@ require __DIR__ . '/../includes/header.php';
 
             <div class="mb-3">
                 <label for="full_name" class="form-label">Full name</label>
-                <input type="text" id="full_name" name="full_name" class="form-control"
+                <input type="text" id="full_name" name="full_name" maxlength="100" class="form-control"
                     value="<?= e($old['full_name']) ?>" required>
             </div>
             <div class="mb-3">
                 <label for="email" class="form-label">Email</label>
-                <input type="email" id="email" name="email" class="form-control"
+                <input type="email" id="email" name="email" maxlength="150" class="form-control"
                     value="<?= e($old['email']) ?>" required>
             </div>
             <div class="mb-3">
                 <label for="phone" class="form-label">Phone <span class="text-muted">(optional)</span></label>
-                <input type="tel" id="phone" name="phone" class="form-control"
+                <input type="tel" title="Jordanian mobile, e.g. 0791234567 or +962791234567" pattern="<?= e(MOBILE_PATTERN) ?>" id="phone" name="phone" maxlength="20" placeholder="0791234567" class="form-control"
                     value="<?= e($old['phone']) ?>">
             </div>
             <div class="mb-3">

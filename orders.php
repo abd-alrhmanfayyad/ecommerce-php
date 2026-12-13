@@ -13,11 +13,15 @@ if (!isset($_SESSION['user_id'])) {
     redirect('auth/login.php');
 }
 
+if (($_SESSION['user_role'] ?? '') !== 'customer') {
+    redirect('admin/orders.php');
+}
+
 // One order: ?id=5, but ONLY when it belongs to this customer ("AND user_id = ?").
 // Without that check, Ahmad could change the number in the address bar and read other people's orders.
 $order       = null;
 $order_items = [];
-$order_id    = filter_var($_GET['id'] ?? '', FILTER_VALIDATE_INT);
+$order_id    = whole_number($_GET['id'] ?? '');
 
 if ($order_id) {
     $stmt = $pdo->prepare(
@@ -36,7 +40,7 @@ if ($order_id) {
 
     // Its lines, with the price he paid (unit_price), not today's price
     $stmt = $pdo->prepare(
-        'SELECT oi.quantity, oi.unit_price, p.name, p.slug
+        'SELECT oi.quantity, oi.unit_price, p.name, p.slug, p.deleted_at
          FROM order_items oi
          INNER JOIN products p ON p.id = oi.product_id
          WHERE oi.order_id = ?
@@ -89,7 +93,13 @@ require __DIR__ . '/includes/header.php';
                     <tbody>
                         <?php foreach ($order_items as $line): ?>
                             <tr>
-                                <td><a href="<?= BASE_URL ?>product.php?slug=<?= e($line['slug']) ?>" class="text-decoration-none"><?= e($line['name']) ?></a></td>
+                                <td>
+                                    <?php if ($line['deleted_at']): ?>
+                                        <?= e($line['name']) ?>
+                                    <?php else: ?>
+                                        <a href="<?= BASE_URL ?>product.php?slug=<?= e($line['slug']) ?>" class="text-decoration-none"><?= e($line['name']) ?></a>
+                                    <?php endif; ?>
+                                </td>
                                 <td class="text-nowrap"><?= e($line['unit_price']) ?> <?= CURRENCY ?></td>
                                 <td><?= $line['quantity'] ?></td>
                                 <td class="text-end text-nowrap"><?= number_format($line['unit_price'] * $line['quantity'], 2) ?> <?= CURRENCY ?></td>

@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggl
     verify_csrf();
 
     // Never trust the form: the id must belong to a real CUSTOMER (an admin can't be blocked here)
-    $id = (int) ($_POST['id'] ?? 0);
+    $id = whole_number($_POST['id'] ?? '');
     $stmt = $pdo->prepare('SELECT id, full_name, status FROM users WHERE id = ? AND role = ?');
     $stmt->execute([$id, 'customer']);
     $customer = $stmt->fetch();

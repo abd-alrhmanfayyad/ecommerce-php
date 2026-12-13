@@ -13,7 +13,7 @@ require_once __DIR__ . '/../includes/auth_guard.php';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
 
-    $order_id   = filter_var($_POST['id'] ?? '', FILTER_VALIDATE_INT);
+    $order_id   = whole_number($_POST['id'] ?? '');
     $new_status = $_POST['status'] ?? '';
 
     $stmt = $pdo->prepare('SELECT id, order_number, status FROM orders WHERE id = ?');
@@ -32,32 +32,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         set_flash('danger', 'This order is ' . $order['status'] . ', so its status can\'t change any more.');
     } elseif (!in_array($new_status, $allowed, true)) {
         set_flash('danger', 'This status change is not allowed.');
-    } elseif ($new_status === 'cancelled') {
-        // Cancel = put the stock back AND change the status, together (a transaction again)
+    } else {
         try {
             $pdo->beginTransaction();
-
-            $stmt = $pdo->prepare('SELECT product_id, quantity FROM order_items WHERE order_id = ?');
-            $stmt->execute([$order['id']]);
-            $restock = $pdo->prepare('UPDATE products SET stock_qty = stock_qty + ? WHERE id = ?');
-            foreach ($stmt->fetchAll() as $line) {
-                $restock->execute([$line['quantity'], $line['product_id']]);
+            // Only the first request that still sees the original status may restore stock.
+            $stmt = $pdo->prepare('UPDATE orders SET status = ? WHERE id = ? AND status = ?');
+            $stmt->execute([$new_status, $order['id'], $order['status']]);
+            if ($stmt->rowCount() !== 1) {
+                $pdo->rollBack();
+                set_flash('danger', 'Another administrator changed this order. Check its current status.');
+                redirect('admin/orders.php?id=' . $order['id']);
             }
 
-            $stmt = $pdo->prepare('UPDATE orders SET status = ? WHERE id = ?');
-            $stmt->execute(['cancelled', $order['id']]);
+            if ($new_status === 'cancelled') {
+                $stmt = $pdo->prepare('SELECT product_id, quantity FROM order_items WHERE order_id = ?');
+                $stmt->execute([$order['id']]);
+                $restock = $pdo->prepare('UPDATE products SET stock_qty = stock_qty + ? WHERE id = ?');
+                foreach ($stmt->fetchAll() as $line) {
+                    $restock->execute([$line['quantity'], $line['product_id']]);
+                }
+            }
 
             $pdo->commit();
-            set_flash('success', 'Order ' . $order['order_number'] . ' was cancelled, and its stock was put back.');
+            set_flash('success', 'Order ' . $order['order_number'] . ' is now ' . $new_status . '.');
         } catch (PDOException $e) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             error_log($e->getMessage());
             set_flash('danger', 'Something went wrong, so the order was not changed.');
         }
-    } else {
-        $stmt = $pdo->prepare('UPDATE orders SET status = ? WHERE id = ?');
-        $stmt->execute([$new_status, $order['id']]);
-        set_flash('success', 'Order ' . $order['order_number'] . ' is now ' . $new_status . '.');
     }
 
     // The dashboard's one-click button sends back=dashboard: go back there.
@@ -71,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // One order (?id=5): the order, its customer and its lines
 $order       = null;
 $order_items = [];
-$order_id    = filter_var($_GET['id'] ?? '', FILTER_VALIDATE_INT);
+$order_id    = whole_number($_GET['id'] ?? '');
 
 if ($order_id) {
     $stmt = $pdo->prepare(

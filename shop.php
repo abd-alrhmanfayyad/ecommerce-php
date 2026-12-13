@@ -9,35 +9,53 @@ require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/functions.php';
 
 // Read the filters (empty = not used)
-$q        = trim($_GET['q'] ?? '');
-$category = trim($_GET['category'] ?? '');
-$min      = filter_var($_GET['min'] ?? '', FILTER_VALIDATE_FLOAT);   // false when empty or not a number
-$max      = filter_var($_GET['max'] ?? '', FILTER_VALIDATE_FLOAT);
-$page     = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-if ($page === false) {
-    $page = 1;
+$q = mb_substr(trim($_GET['q'] ?? ''), 0, 100);
+if (($_GET['suggest'] ?? '') === '1') {
+    if (mb_strlen($q) < 2) {
+        exit;
+    }
+    $stmt = $pdo->prepare(
+        'SELECT name, slug, price, discount_price, image_url FROM products
+         WHERE deleted_at IS NULL AND name LIKE ? ORDER BY stock_qty > 0 DESC, name LIMIT 5'
+    );
+    $stmt->execute(['%' . $q . '%']);
+    $matches = $stmt->fetchAll();
+    foreach ($matches as $match): ?>
+        <a href="<?= BASE_URL ?>product.php?slug=<?= e($match['slug']) ?>">
+            <?php if ($match['image_url']): ?>
+                <img src="<?= e(UPLOAD_URL . $match['image_url']) ?>" width="44" height="44" alt="">
+            <?php endif; ?>
+            <span><?= e($match['name']) ?></span>
+            <strong><?= e(sale_price($match) ?? $match['price']) ?> <?= CURRENCY ?></strong>
+        </a>
+    <?php endforeach; ?>
+    <?php if (!$matches): ?>
+        <div class="p-2">No products found.</div>
+    <?php else: ?>
+        <a class="text-accent" href="<?= BASE_URL ?>shop.php?q=<?= urlencode($q) ?>">View all results &rarr;</a>
+    <?php endif;
+    exit;
 }
 
-// Prices only make sense from 0 to 999,999.99 (like the boxes allow). Anything else is ignored, like an empty box,
-// because someone can still type it into the URL by hand.
-if ($min !== false && ($min < 0 || $min > 999999.99)) {
-    $min = false;
-}
-if ($max !== false && ($max < 0 || $max > 999999.99)) {
-    $max = false;
-}
-// Min above max can never match a product: say why, instead of a silent "0 products found"
+$category = mb_substr(trim($_GET['category'] ?? ''), 0, 120);
+$page = whole_number($_GET['page'] ?? '1') ?: 1;
+$min = trim($_GET['min'] ?? '');
+$max = trim($_GET['max'] ?? '');
 $price_error = '';
-if ($min !== false && $max !== false && $min > $max) {
-    $price_error = 'Min price can\'t be higher than max price.';
+if (($min !== '' && !valid_money($min, true)) || ($max !== '' && !valid_money($max, true))) {
+    $price_error = 'Use prices from 0 to 1,000,000 with up to two decimal places.';
+    $min = $max = '';
+} elseif ($min !== '' && $max !== '' && $min > $max) {
+    $price_error = 'Min price cannot be higher than max price.';
 }
 
+$priceSql = 'CASE WHEN p.discount_price > 0 AND p.discount_price < p.price THEN p.discount_price ELSE p.price END';
 // Sorting menu: the URL only CHOOSES a key, the SQL text comes from this list.
 // (A "?" can't be used for ORDER BY, and URL text must never go into the SQL.)
 $sorts = [
     'newest'     => 'p.id DESC',
-    'price_asc'  => 'COALESCE(p.discount_price, p.price) ASC',
-    'price_desc' => 'COALESCE(p.discount_price, p.price) DESC',
+    'price_asc'  => $priceSql . ' ASC, p.id DESC',
+    'price_desc' => $priceSql . ' DESC, p.id DESC',
     'rating'     => 'COALESCE(rv.avg_rating, 0) DESC, review_count DESC, p.id DESC',   // no reviews = 0, at the end
 ];
 $sort = $_GET['sort'] ?? 'newest';
@@ -58,12 +76,12 @@ if ($category !== '') {
     $params[] = $category;
 }
 // Prices use what the customer pays: the discount price if there is one, else the price
-if ($min !== false) {
-    $where[]  = 'COALESCE(p.discount_price, p.price) >= ?';
+if ($min !== '') {
+    $where[]  = $priceSql . ' >= ?';
     $params[] = $min;
 }
-if ($max !== false) {
-    $where[]  = 'COALESCE(p.discount_price, p.price) <= ?';
+if ($max !== '') {
+    $where[]  = $priceSql . ' <= ?';
     $params[] = $max;
 }
 
@@ -100,19 +118,19 @@ $stmt = $pdo->prepare(
 $stmt->execute(array_merge($params, [PRODUCTS_PER_PAGE, $offset]));
 $products = $stmt->fetchAll();
 
-// Categories for the filter dropdown
-$stmt = $pdo->prepare('SELECT name, slug FROM categories ORDER BY name');
-$stmt->execute();
-$categories = $stmt->fetchAll();
-
 // The filters that are in use, to keep them in the page links (empty ones are dropped)
-$filters = array_filter([
+$filters = [
     'q'        => $q,
     'category' => $category,
-    'min'      => $min === false ? '' : $min,
-    'max'      => $max === false ? '' : $max,
+    'min'      => $min,
+    'max'      => $max,
     'sort'     => $sort === 'newest' ? '' : $sort,
-]);
+];
+foreach ($filters as $name => $value) {
+    if ($value === '') {
+        unset($filters[$name]); // Keep a price of "0".
+    }
+}
 
 // Live requests use the same results without the rest of the page.
 if (($_GET['partial'] ?? '') === '1') {
@@ -120,62 +138,85 @@ if (($_GET['partial'] ?? '') === '1') {
     exit;
 }
 
+// Show catalog counts beside the radios, excluding archived products.
+$categories = $pdo->query(
+    'SELECT c.name, c.slug, COUNT(p.id) AS product_count
+     FROM categories c
+     LEFT JOIN products p ON p.category_id = c.id AND p.deleted_at IS NULL
+     GROUP BY c.id, c.name, c.slug ORDER BY c.name'
+)->fetchAll();
+
 $page_title = 'Shop';
+// Allow up to six digits or exactly one million, with up to two decimal places.
+$price_pattern = '([0-9]{1,6}([.][0-9]{1,2})?|1000000([.]0{1,2})?)';
 require __DIR__ . '/includes/header.php';
 ?>
-<h1 class="h3 mb-4">Shop</h1>
+<nav aria-label="Breadcrumb">
+    <ol class="breadcrumb small mb-2">
+        <li class="breadcrumb-item"><a href="<?= BASE_URL ?>index.php">Home</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Shop</li>
+    </ol>
+</nav>
+<h1 class="h3 mb-3">Shop</h1>
 
-<!-- Filters (GET form: the choices go into the URL) -->
-<form id="shop-filters" method="GET" action="<?= e(BASE_URL) ?>shop.php" class="card card-body mb-4">
-    <div class="row g-2">
-        <div class="col-md-5">
-            <label for="q" class="form-label small">Search</label>
-            <input type="search" id="q" name="q" class="form-control" maxlength="100"
-                value="<?= e($q) ?>" placeholder="Product name">
-        </div>
-        <div class="col-md-4">
-            <label for="category" class="form-label small">Category</label>
-            <select id="category" name="category" class="form-select">
-                <option value="">All categories</option>
-                <?php foreach ($categories as $cat): ?>
-                    <option value="<?= e($cat['slug']) ?>" <?= $cat['slug'] === $category ? 'selected' : '' ?>>
-                        <?= e($cat['name']) ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-        <div class="col-md-3">
-            <label for="sort" class="form-label small">Sort by</label>
-            <select id="sort" name="sort" class="form-select">
-                <option value="newest" <?= $sort === 'newest' ? 'selected' : '' ?>>Newest</option>
-                <option value="price_asc" <?= $sort === 'price_asc' ? 'selected' : '' ?>>Price: low to high</option>
-                <option value="price_desc" <?= $sort === 'price_desc' ? 'selected' : '' ?>>Price: high to low</option>
-                <option value="rating" <?= $sort === 'rating' ? 'selected' : '' ?>>Best rated</option>
-            </select>
-        </div>
-        <div class="col-6 col-md-3">
-            <label for="min" class="form-label small">Min price (<?= e(CURRENCY) ?>)</label>
-            <!-- Text box + maxlength: nobody can type numbers forever. The pattern allows 0 to 999999.99 -->
-            <input type="text" id="min" name="min" class="form-control" inputmode="decimal" maxlength="9"
-                pattern="[0-9]{1,6}([.][0-9]{1,2})?" title="A price from 0 to 999999.99, like 25 or 25.50"
-                value="<?= $min === false ? '' : e($min) ?>">
-        </div>
-        <div class="col-6 col-md-3">
-            <label for="max" class="form-label small">Max price (<?= e(CURRENCY) ?>)</label>
-            <input type="text" id="max" name="max" class="form-control" inputmode="decimal" maxlength="9"
-                pattern="[0-9]{1,6}([.][0-9]{1,2})?" title="A price from 0 to 999999.99, like 25 or 25.50"
-                value="<?= $max === false ? '' : e($max) ?>">
-        </div>
-        <div class="col-md-6 d-flex align-items-end gap-2">
-            <button type="submit" class="btn btn-dark">Apply</button>
-            <!-- Grey text with an x and no underline: a quiet second action next to the dark Apply button -->
-            <a href="<?= e(BASE_URL) ?>shop.php" class="btn btn-link text-secondary text-decoration-none"><span aria-hidden="true">&times;</span> Clear filters</a>
+<div class="shop-layout">
+    <aside class="card shop-sidebar" aria-label="Product filters">
+        <form id="shop-filters" method="GET" action="<?= BASE_URL ?>shop.php">
+            <input type="hidden" name="q" value="<?= e($q) ?>">
+            <div class="d-flex align-items-center justify-content-between">
+                <h2 class="h6 mb-0 d-flex align-items-center gap-2">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M2 5h20M5 12h14M8 19h8M7 2v6m9 1v6m-5 1v6"/>
+                    </svg>
+                    <span class="d-none d-lg-inline">Filters</span>
+                    <button type="button" class="shop-toggle d-lg-none" data-bs-toggle="collapse"
+                            data-bs-target="#shop-options" aria-expanded="false" aria-controls="shop-options">Filters</button>
+                </h2>
+                <a href="<?= BASE_URL ?>shop.php" class="small fw-semibold" id="clear-filters">Clear all</a>
+            </div>
+            <div id="shop-options" class="collapse d-lg-block">
+                <fieldset>
+                    <legend>Category</legend>
+                    <label class="category-option">
+                        <input class="form-check-input" type="radio" name="category" value="" <?= $category === '' ? 'checked' : '' ?>>
+                        All categories
+                        <small>(<?= array_sum(array_column($categories, 'product_count')) ?>)</small>
+                    </label>
+                    <?php foreach ($categories as $cat): ?>
+                        <label class="category-option">
+                            <input class="form-check-input" type="radio" name="category" value="<?= e($cat['slug']) ?>"
+                                   <?= $cat['slug'] === $category ? 'checked' : '' ?>>
+                            <?= e($cat['name']) ?>
+                            <small>(<?= $cat['product_count'] ?>)</small>
+                        </label>
+                    <?php endforeach; ?>
+                </fieldset>
+                <fieldset>
+                    <legend>Price range (<?= e(CURRENCY) ?>)</legend>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="text" id="min" name="min" class="form-control" inputmode="decimal" maxlength="10"
+                               aria-label="Min price (<?= e(CURRENCY) ?>)" placeholder="Min" value="<?= e($min) ?>"
+                               pattern="<?= e($price_pattern) ?>" title="0 to 1000000, up to two decimals">
+                        <span aria-hidden="true">&ndash;</span>
+                        <input type="text" id="max" name="max" class="form-control" inputmode="decimal" maxlength="10"
+                               aria-label="Max price (<?= e(CURRENCY) ?>)" placeholder="Max" value="<?= e($max) ?>"
+                               pattern="<?= e($price_pattern) ?>" title="0 to 1000000, up to two decimals">
+                    </div>
+                </fieldset>
+            </div>
+            <noscript>
+                <style>#shop-options { display: block; }</style>
+                <button class="btn btn-dark mt-3 w-100" type="submit">Apply filters</button>
+            </noscript>
+        </form>
+    </aside>
+
+    <div class="shop-catalog">
+        <div id="shop-error" role="alert" class="text-danger"></div>
+        <div id="shop-results">
+            <?php require __DIR__ . '/includes/shop_results.php'; ?>
         </div>
     </div>
-</form>
-
-<div id="shop-results">
-    <?php require __DIR__ . '/includes/shop_results.php'; ?>
 </div>
 
 <!-- ?v=<file time>: when the file changes, the address changes, so browsers can't keep using an old cached copy -->

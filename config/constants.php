@@ -8,6 +8,13 @@ define('BASE_URL', 'http://localhost/ecommerce-php/');
 define('ROOT_PATH', dirname(__DIR__) . '/');       
 
 
+date_default_timezone_set('Asia/Amman');
+const MAX_PRICE = 1000000;
+const MAX_ORDER = 99999999.99; // DECIMAL(10,2)
+const MAX_STOCK = 1000000;
+const COUPON_PATTERN = '[A-Za-z0-9]{3,20}';
+const MOBILE_PATTERN = '(?:0|00962|\+962)[ \-]?7[ \-]?[789](?:[ \-]?[0-9]){7}';
+
 // Store settings
 define('CURRENCY', 'JD');
 define('PRODUCTS_PER_PAGE', 8);     
