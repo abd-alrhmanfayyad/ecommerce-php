@@ -50,14 +50,14 @@ $order_items = $stmt->fetchAll();
     <!-- Buttons (not printed) -->
     <div class="d-flex justify-content-between mb-4 d-print-none">
         <a href="<?= BASE_URL ?>admin/orders.php?id=<?= $order['id'] ?>" class="btn btn-link px-0">&larr; Back to the order</a>
-        <button type="button" class="btn btn-dark" onclick="window.print()">Print</button>
+        <button type="button" class="btn btn-primary px-4" onclick="window.print()">Print</button>
     </div>
 
     <!-- Store + invoice number -->
-    <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-4">
+    <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap border-bottom pb-3 mb-4">
         <div>
-            <h1 class="h3 mb-1"><?= e(SITE_NAME) ?></h1>
-            <p class="text-muted mb-0">Invoice</p>
+            <h1 class="h3 fw-bold mb-1"><?= e(SITE_NAME) ?></h1>
+            <p class="text-accent fw-semibold mb-0">Invoice</p>
         </div>
         <div class="text-end">
             <p class="h5 mb-1"><?= e($order['order_number']) ?></p>
@@ -66,15 +66,15 @@ $order_items = $stmt->fetchAll();
     </div>
 
     <!-- Bill to + payment -->
-    <div class="row mb-4">
-        <div class="col-6">
+    <div class="row gy-3 mb-4 text-break">
+        <div class="col-12 col-sm-6">
             <h2 class="h6 text-muted">Bill to</h2>
             <p class="mb-0"><?= e($order['full_name']) ?></p>
             <p class="mb-0"><?= nl2br(e($order['shipping_address'])) ?></p>
             <p class="mb-0"><?= e($order['shipping_phone']) ?></p>
             <p class="mb-0"><?= e($order['email']) ?></p>
         </div>
-        <div class="col-6 text-end">
+        <div class="col-12 col-sm-6 text-sm-end">
             <h2 class="h6 text-muted">Payment</h2>
             <p class="mb-0"><?= e(PAYMENT_NAMES[$order['payment_method']]) ?></p>
             <p class="mb-0">Status: <?= e(ucfirst($order['status'])) ?></p>
@@ -83,11 +83,10 @@ $order_items = $stmt->fetchAll();
 
     <!-- Lines -->
     <div class="table-responsive">
-    <table class="table">
+    <table class="table align-middle">
         <thead>
             <tr>
                 <th>Product</th>
-                <th>SKU</th>
                 <th class="text-end">Price</th>
                 <th class="text-end">Qty</th>
                 <th class="text-end">Total</th>
@@ -96,8 +95,10 @@ $order_items = $stmt->fetchAll();
         <tbody>
             <?php foreach ($order_items as $line): ?>
                 <tr>
-                    <td><?= e($line['name']) ?></td>
-                    <td><?= e($line['sku']) ?></td>
+                    <td class="text-break">
+                        <strong><?= e($line['name']) ?></strong>
+                        <small class="d-block text-muted"><?= e($line['sku']) ?></small>
+                    </td>
                     <td class="text-end"><?= e($line['unit_price']) ?></td>
                     <td class="text-end"><?= $line['quantity'] ?></td>
                     <td class="text-end"><?= number_format($line['unit_price'] * $line['quantity'], 2) ?></td>

@@ -7,13 +7,40 @@ require_once __DIR__ . '/config/constants.php';
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/functions.php';
 
-// Featured products with stock are eligible for the promotion.
-$slides = $pdo->query(
-    'SELECT p.name, p.slug, p.price, p.discount_price, p.image_url, c.name AS category_name
+// Pick the newest eligible featured product from each category first.
+$slide_limit = 5;
+$stmt = $pdo->prepare(
+    'SELECT p.category_id, p.name, p.slug, p.price, p.discount_price, p.image_url, c.name AS category_name
      FROM products p INNER JOIN categories c ON c.id = p.category_id
-     WHERE p.is_featured = 1 AND p.stock_qty > 0 AND p.price > 0 AND p.deleted_at IS NULL
-     ORDER BY p.id DESC LIMIT 3'
-)->fetchAll();
+     WHERE p.is_featured = 1 AND p.stock_qty > 0 AND p.deleted_at IS NULL
+       AND p.price > 0 AND p.price <= :max_price
+     ORDER BY p.id DESC'
+);
+$stmt->execute(['max_price' => MAX_PRICE]);
+
+$slides = [];
+$used_categories = [];
+$extra_slides = [];
+foreach ($stmt as $product) {
+    $category_id = $product['category_id'];
+    if (!isset($used_categories[$category_id])) {
+        $slides[] = $product;
+        $used_categories[$category_id] = true;
+        if (count($slides) === $slide_limit) {
+            break;
+        }
+    } elseif (count($extra_slides) < $slide_limit) {
+        $extra_slides[] = $product;
+    }
+}
+
+// Fill any remaining spots with the newest products we skipped.
+foreach ($extra_slides as $product) {
+    if (count($slides) === $slide_limit) {
+        break;
+    }
+    $slides[] = $product;
+}
 
 // Promo strip: the newest coupon that is active and not expired yet
 $stmt = $pdo->prepare(

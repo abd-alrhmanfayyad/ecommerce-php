@@ -56,41 +56,41 @@ $page_title = 'Customers';
 require __DIR__ . '/../includes/header.php';
 require __DIR__ . '/../includes/admin_nav.php';
 ?>
-<h1 class="h3 mb-4">Customers <span class="text-muted fs-5">(<?= count($customers) ?>)</span></h1>
+<h1 class="h3 mb-3">Customers <span class="text-muted fs-5 fw-normal">(<?= count($customers) ?>)</span></h1>
 
 <?php if ($customers): ?>
     <div class="table-responsive">
-        <table class="table table-bordered align-middle bg-white">
-            <thead class="table-light">
+        <table class="table admin-list align-middle">
+            <thead>
                 <tr>
-                    <th>Name</th>
+                    <th>Customer</th>
                     <th>Phone</th>
                     <th>Joined</th>
                     <th>Orders</th>
-                    <th>Spent</th>
+                    <th>Total spent</th>
                     <th>Status</th>
-                    <th>Action</th>
+                    <th class="text-end">Action</th>
                 </tr>
             </thead>
             <tbody>
                 <?php foreach ($customers as $customer): ?>
                     <tr>
                         <td>
-                            <div><?= e($customer['full_name']) ?></div>
+                            <div class="fw-semibold"><?= e($customer['full_name']) ?></div>
                             <div class="small text-muted"><?= e($customer['email']) ?></div>
                         </td>
-                        <td><?= e($customer['phone'] ?? '-') ?></td>
-                        <td><?= e(date('d M Y', strtotime($customer['created_at']))) ?></td>
-                        <td><?= (int) $customer['order_count'] ?></td>
-                        <td><?= number_format($customer['spent'], 2) ?> <?= CURRENCY ?></td>
-                        <td>
+                        <td data-label="Phone"><?= e($customer['phone'] ?? '-') ?></td>
+                        <td data-label="Joined"><?= e(date('d M Y', strtotime($customer['created_at']))) ?></td>
+                        <td data-label="Orders"><?= (int) $customer['order_count'] ?></td>
+                        <td data-label="Total spent" class="text-nowrap fw-semibold"><?= number_format($customer['spent'], 2) ?> <?= CURRENCY ?></td>
+                        <td data-label="Status">
                             <?php if ($customer['status'] === 'active'): ?>
-                                <span class="badge text-bg-success">Active</span>
+                                <span class="badge bg-success-subtle text-success-emphasis">Active</span>
                             <?php else: ?>
-                                <span class="badge text-bg-danger">Blocked</span>
+                                <span class="badge bg-danger-subtle text-danger-emphasis">Blocked</span>
                             <?php endif; ?>
                         </td>
-                        <td>
+                        <td class="text-end">
                             <form method="POST" action="<?= BASE_URL ?>admin/users.php" class="d-inline">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="action" value="toggle_status">

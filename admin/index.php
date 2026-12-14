@@ -90,33 +90,33 @@ $page_title = 'Dashboard';
 require __DIR__ . '/../includes/header.php';
 require __DIR__ . '/../includes/admin_nav.php';
 ?>
-<h1 class="h3 mb-4">Dashboard</h1>
+<h1 class="h3 mb-3">Dashboard</h1>
 
 <!-- KPI cards -->
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-3">
     <div class="col-6 col-xl-3">
-        <div class="card h-100 border-0 border-start border-4 border-warning shadow-sm">
+        <div class="card h-100 bg-dark text-white">
             <div class="card-body">
-                <div class="text-muted small">Total revenue</div>
-                <div class="fs-4 fw-bold"><?= number_format($total_revenue, 2) ?> <?= CURRENCY ?></div>
-                <div class="small text-muted"><?= number_format($month_income, 2) ?> <?= CURRENCY ?> this month</div>
+                <div class="label-accent">Total revenue</div>
+                <div class="fs-4 fw-bold my-1"><?= number_format($total_revenue, 2) ?> <small class="fs-6"><?= CURRENCY ?></small></div>
+                <div class="small text-white-50"><?= number_format($month_income, 2) ?> <?= CURRENCY ?> this month</div>
             </div>
         </div>
     </div>
     <div class="col-6 col-xl-3">
-        <div class="card h-100 border-0 border-start border-4 border-primary shadow-sm">
+        <div class="card h-100">
             <div class="card-body">
-                <div class="text-muted small">Total orders</div>
-                <div class="fs-4 fw-bold"><?= (int) $order_stats['total'] ?></div>
+                <div class="text-muted small fw-semibold">Total orders</div>
+                <div class="fs-4 fw-bold my-1"><?= (int) $order_stats['total'] ?></div>
                 <div class="small text-muted"><?= (int) $order_stats['pending'] ?> pending</div>
             </div>
         </div>
     </div>
     <div class="col-6 col-xl-3">
-        <div class="card h-100 border-0 border-start border-4 border-success shadow-sm">
+        <div class="card h-100">
             <div class="card-body">
-                <div class="text-muted small">Active products</div>
-                <div class="fs-4 fw-bold"><?= (int) $product_stats['total'] ?></div>
+                <div class="text-muted small fw-semibold">Active products</div>
+                <div class="fs-4 fw-bold my-1"><?= (int) $product_stats['total'] ?></div>
                 <div class="small <?= $product_stats['low_stock'] > 0 ? 'text-danger' : 'text-muted' ?>">
                     <?= (int) $product_stats['low_stock'] ?> low stock
                 </div>
@@ -124,40 +124,36 @@ require __DIR__ . '/../includes/admin_nav.php';
         </div>
     </div>
     <div class="col-6 col-xl-3">
-        <div class="card h-100 border-0 border-start border-4 border-info shadow-sm">
+        <div class="card h-100">
             <div class="card-body">
-                <div class="text-muted small">Customers</div>
-                <div class="fs-4 fw-bold"><?= (int) $customer_stats['total'] ?></div>
+                <div class="text-muted small fw-semibold">Customers</div>
+                <div class="fs-4 fw-bold my-1"><?= (int) $customer_stats['total'] ?></div>
                 <div class="small text-muted">+<?= (int) $customer_stats['new_this_week'] ?> new this week</div>
             </div>
         </div>
     </div>
 </div>
 
-<div class="row g-4 mb-4">
+<div class="row g-3 mb-3">
     <!-- Monthly revenue: one bar per month, the current month in orange -->
-    <div class="col-lg-8">
-        <div class="card h-100 shadow-sm">
+    <div class="col-xl-7">
+        <div class="card h-100">
             <div class="card-body">
-                <h2 class="h6 mb-3">Monthly revenue (last 6 months)</h2>
-                <div class="revenue-chart d-flex align-items-end gap-3 pt-4 border-bottom" style="height: 220px;">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h6 mb-0">Monthly revenue</h2>
+                    <small class="text-muted">Last 6 months · <?= CURRENCY ?></small>
+                </div>
+                <div class="revenue-chart">
                     <?php foreach ($months as $month => $revenue): ?>
                         <?php
                         // Bar height = this month / the biggest month * 100 (no dividing by 0 when there are no orders)
                         $height = $max_revenue > 0 ? round($revenue / $max_revenue * 100) : 0;
-                        $color  = $month === $this_month ? 'var(--bs-orange)' : 'var(--bs-gray-400)';
                         ?>
-                        <div class="flex-fill position-relative rounded-top"
-                            style="height: <?= $height ?>%; background-color: <?= $color ?>;">
-                            <small class="position-absolute bottom-100 start-50 translate-middle-x text-nowrap text-muted">
-                                <?= number_format($revenue, 2) ?>
-                            </small>
+                        <div class="revenue-month <?= $month === $this_month ? 'current' : '' ?>">
+                            <strong><?= number_format($revenue, 2) ?></strong>
+                            <div class="revenue-bar" style="height: <?= $height ?>%"></div>
+                            <span><?= date('M', strtotime($month . '-01')) ?></span>
                         </div>
-                    <?php endforeach; ?>
-                </div>
-                <div class="d-flex gap-3 mt-1">
-                    <?php foreach ($months as $month => $revenue): ?>
-                        <small class="flex-fill text-center text-muted"><?= date('M', strtotime($month . '-01')) ?></small>
                     <?php endforeach; ?>
                 </div>
             </div>
@@ -165,21 +161,21 @@ require __DIR__ . '/../includes/admin_nav.php';
     </div>
 
     <!-- Inventory alerts -->
-    <div class="col-lg-4">
-        <div class="card h-100 shadow-sm">
+    <div class="col-xl-5">
+        <div class="card h-100">
             <div class="card-body">
-                <h2 class="h6 mb-3">Inventory alerts</h2>
+                <h2 class="h6 mb-2">Inventory alerts</h2>
                 <?php if (!$low_stock): ?>
                     <p class="text-muted small mb-0">All products have enough stock.</p>
                 <?php else: ?>
                     <ul class="list-group list-group-flush">
                         <?php foreach ($low_stock as $product): ?>
-                            <li class="list-group-item d-flex justify-content-between align-items-center px-0">
-                                <a href="<?= BASE_URL ?>admin/products.php?edit=<?= $product['id'] ?>" class="text-decoration-none text-reset">
+                            <li class="list-group-item d-flex justify-content-between align-items-center gap-2 px-0 small">
+                                <a href="<?= BASE_URL ?>admin/products.php?edit=<?= $product['id'] ?>" class="text-reset fw-semibold">
                                     <?= e($product['name']) ?>
-                                    <small class="text-muted d-block"><?= e($product['sku']) ?></small>
+                                    <small class="text-muted fw-normal d-block"><?= e($product['sku']) ?></small>
                                 </a>
-                                <span class="text-danger small fw-bold text-nowrap">
+                                <span class="badge <?= $product['stock_qty'] > 0 ? 'bg-warning-subtle text-warning-emphasis' : 'bg-danger-subtle text-danger-emphasis' ?>">
                                     <?= $product['stock_qty'] > 0 ? $product['stock_qty'] . ' left' : 'Out of stock' ?>
                                 </span>
                             </li>
@@ -192,61 +188,60 @@ require __DIR__ . '/../includes/admin_nav.php';
 </div>
 
 <!-- Recent orders -->
-<div class="card shadow-sm">
-    <div class="card-body">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            <h2 class="h6 mb-0">Recent orders</h2>
-            <a href="<?= BASE_URL ?>admin/orders.php" class="small">All orders</a>
-        </div>
-        <?php if (!$recent_orders): ?>
-            <p class="text-muted small mb-0">No orders yet.</p>
-        <?php else: ?>
-            <div class="table-responsive">
-                <table class="table align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th>Order</th>
-                            <th>Customer</th>
-                            <th>Items</th>
-                            <th>Total</th>
-                            <th>Payment</th>
-                            <th>Status</th>
-                            <th class="text-end">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php foreach ($recent_orders as $row): ?>
-                            <?php
-                            // The forward step (the first in the list), or null when the status is final.
-                            // Cancelling is not here: it is done on the order page, after a look at the order.
-                            $next = ORDER_NEXT_STATUSES[$row['status']][0] ?? null;
-                            ?>
-                            <tr>
-                                <td>#<?= e($row['order_number']) ?></td>
-                                <td><?= e($row['full_name']) ?></td>
-                                <td><?= (int) $row['item_count'] ?></td>
-                                <td class="text-nowrap"><?= number_format($row['total_amount'], 2) ?> <?= CURRENCY ?></td>
-                                <td><?= e(PAYMENT_NAMES[$row['payment_method']]) ?></td>
-                                <td><span class="badge text-bg-<?= ORDER_STATUS_COLORS[$row['status']] ?>"><?= e(ucfirst($row['status'])) ?></span></td>
-                                <td class="text-end text-nowrap">
-                                    <?php if ($next): ?>
-                                        <!-- Sent to admin/orders.php: it checks the step, then comes back here -->
-                                        <form method="POST" action="<?= BASE_URL ?>admin/orders.php" class="d-inline">
-                                            <?= csrf_field() ?>
-                                            <input type="hidden" name="id" value="<?= $row['id'] ?>">
-                                            <input type="hidden" name="status" value="<?= e($next) ?>">
-                                            <input type="hidden" name="back" value="dashboard">
-                                            <button type="submit" class="btn btn-sm btn-dark">&rarr; <?= e(ucfirst($next)) ?></button>
-                                        </form>
-                                    <?php endif; ?>
-                                    <a href="<?= BASE_URL ?>admin/orders.php?id=<?= $row['id'] ?>" class="btn btn-sm btn-outline-dark">View</a>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
-        <?php endif; ?>
+<div class="card">
+    <div class="card-body d-flex justify-content-between align-items-center">
+        <h2 class="h6 mb-0">Recent orders</h2>
+        <a href="<?= BASE_URL ?>admin/orders.php" class="small fw-semibold">All orders &rarr;</a>
     </div>
+    <?php if (!$recent_orders): ?>
+        <p class="text-muted small px-3">No orders yet.</p>
+    <?php else: ?>
+        <div class="table-responsive">
+            <table class="table admin-list align-middle">
+                <thead>
+                    <tr>
+                        <th>Order</th>
+                        <th>Customer</th>
+                        <th>Items</th>
+                        <th>Total</th>
+                        <th>Payment</th>
+                        <th>Status</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($recent_orders as $row): ?>
+                        <?php
+                        // The forward step (the first in the list), or null when the status is final.
+                        // Cancelling is not here: it is done on the order page, after a look at the order.
+                        $color = ORDER_STATUS_COLORS[$row['status']];
+                        $next = ORDER_NEXT_STATUSES[$row['status']][0] ?? null;
+                        ?>
+                        <tr>
+                            <td class="fw-semibold text-nowrap">#<?= e($row['order_number']) ?></td>
+                            <td data-label="Customer"><?= e($row['full_name']) ?></td>
+                            <td data-label="Items"><?= (int) $row['item_count'] ?></td>
+                            <td data-label="Total" class="text-nowrap fw-semibold"><?= number_format($row['total_amount'], 2) ?> <?= CURRENCY ?></td>
+                            <td data-label="Payment"><?= e(PAYMENT_NAMES[$row['payment_method']]) ?></td>
+                            <td data-label="Status"><span class="badge bg-<?= $color ?>-subtle text-<?= $color ?>-emphasis"><?= e(ucfirst($row['status'])) ?></span></td>
+                            <td class="text-end text-nowrap">
+                                <?php if ($next): ?>
+                                    <!-- Sent to admin/orders.php: it checks the step, then comes back here -->
+                                    <form method="POST" action="<?= BASE_URL ?>admin/orders.php" class="d-inline">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="id" value="<?= $row['id'] ?>">
+                                        <input type="hidden" name="status" value="<?= e($next) ?>">
+                                        <input type="hidden" name="back" value="dashboard">
+                                        <button type="submit" class="btn btn-sm btn-dark">&rarr; <?= e(ucfirst($next)) ?></button>
+                                    </form>
+                                <?php endif; ?>
+                                <a href="<?= BASE_URL ?>admin/orders.php?id=<?= $row['id'] ?>" class="btn btn-sm btn-outline-secondary">View order</a>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
 </div>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

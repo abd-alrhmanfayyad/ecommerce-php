@@ -18,6 +18,22 @@
 </footer>
 <?php endif; ?>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<?php if ($is_admin_page && !empty($open_modal)): ?>
+    <script>
+        // Edit links and validation errors use the form already filled in by PHP.
+        const formModal = document.getElementById('formModal');
+        const message = document.querySelector('main > .alert');
+        if (message) {
+            formModal.querySelector('.modal-body').prepend(message);
+        }
+        bootstrap.Modal.getOrCreateInstance(formModal).show();
+
+        // Return to a blank Add form after closing an edit or failed submission.
+        formModal.addEventListener('hidden.bs.modal', function () {
+            window.location.replace(window.location.pathname);
+        });
+    </script>
+<?php endif; ?>
 <?php if (!$is_admin_page): ?>
     <div class="toast-container position-fixed bottom-0 end-0 p-3" role="status" aria-live="polite">
         <div class="toast" id="cart-toast"><div class="toast-body"></div></div>

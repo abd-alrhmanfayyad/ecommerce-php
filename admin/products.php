@@ -403,208 +403,223 @@ $products = $stmt->fetchAll();
 $page_title = 'Products';
 require __DIR__ . '/../includes/header.php';
 require __DIR__ . '/../includes/admin_nav.php';
+$open_modal = $old['id'] || $errors;
 ?>
-<h1 class="h3 mb-4">Products</h1>
-
-<!-- Add / edit form -->
-<div class="card mb-4">
-    <div class="card-body">
-        <h2 class="h5 mb-3"><?= $old['id'] ? 'Edit product' : 'Add product' ?></h2>
-
-        <?php if ($errors): ?>
-            <div class="alert alert-danger">
-                <ul class="mb-0">
-                    <?php foreach ($errors as $error): ?>
-                        <li><?= e($error) ?></li>
-                    <?php endforeach; ?>
-                </ul>
-            </div>
-        <?php endif; ?>
-
-        <form method="POST" action="<?= BASE_URL ?>admin/products.php" enctype="multipart/form-data">
-            <?= csrf_field() ?>
-            <input type="hidden" name="action" value="save">
-            <input type="hidden" name="original_stock" value="<?= e($old['original_stock'] ?? $old['stock_qty']) ?>">
-            <input type="hidden" name="id" value="<?= e($old['id']) ?>">
-
-            <div class="row">
-                <div class="col-md-6 mb-3">
-                    <label for="name" class="form-label">Name</label>
-                    <input type="text" id="name" name="name" class="form-control" maxlength="150"
-                        value="<?= e($old['name']) ?>" required>
-                </div>
-                <div class="col-md-3 mb-3">
-                    <label for="sku" class="form-label">SKU</label>
-                    <input type="text" id="sku" name="sku" class="form-control" maxlength="50"
-                        value="<?= e($old['sku']) ?>" required>
-                </div>
-                <div class="col-md-3 mb-3">
-                    <label for="category_id" class="form-label">Category</label>
-                    <select id="category_id" name="category_id" class="form-select" required>
-                        <option value="">Choose...</option>
-                        <?php foreach ($categories as $category): ?>
-                            <option value="<?= e($category['id']) ?>" <?= $category['id'] == $old['category_id'] ? 'selected' : '' ?>>
-                                <?= e($category['name']) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-            </div>
-
-            <div class="row">
-                <div class="col-md-4 mb-3">
-                    <label for="price" class="form-label">Price (<?= CURRENCY ?>)</label>
-                    <input type="number" id="price" name="price" class="form-control" step="0.01" min="0.01" max="<?= MAX_PRICE ?>"
-                        value="<?= e($old['price']) ?>" required>
-                </div>
-                <div class="col-md-4 mb-3">
-                    <label for="discount_price" class="form-label">Discount price <span class="text-muted">(optional)</span></label>
-                    <input type="number" id="discount_price" name="discount_price" class="form-control" step="0.01" min="0.01" max="<?= MAX_PRICE ?>"
-                        value="<?= e($old['discount_price']) ?>">
-                </div>
-                <div class="col-md-4 mb-3">
-                    <label for="stock_qty" class="form-label">Stock</label>
-                    <input type="number" id="stock_qty" name="stock_qty" class="form-control" step="1" min="0" max="<?= MAX_STOCK ?>"
-                        value="<?= e($old['stock_qty']) ?>" required>
-                </div>
-            </div>
-
-            <div class="mb-3">
-                <label for="description" class="form-label">Description <span class="text-muted">(optional)</span></label>
-                <textarea id="description" name="description" maxlength="10000" class="form-control" rows="3"><?= e($old['description']) ?></textarea>
-            </div>
-            <div class="mb-3">
-                <label for="image" class="form-label">Image <span class="text-muted">(optional, JPG / PNG / WEBP, max 2 MB)</span></label>
-                <?php if ($old['image_url']): ?>
-                    <div class="mb-2">
-                        <img src="<?= e(UPLOAD_URL . $old['image_url']) ?>" alt="" width="80" height="80" style="object-fit: cover;">
-                        <span class="text-muted small ms-2">Current image. Choose a new file to replace it.</span>
-                    </div>
-                <?php endif; ?>
-                <input type="file" id="image" name="image" class="form-control"
-                    accept="image/jpeg,image/png,image/webp">
-            </div>
-            <div class="form-check mb-3">
-                <input type="checkbox" id="is_featured" name="is_featured" value="1" class="form-check-input"
-                    <?= $old['is_featured'] ? 'checked' : '' ?>>
-                <label for="is_featured" class="form-check-label">Featured (show on the home page)</label>
-            </div>
-
-            <button type="submit" class="btn btn-dark"><?= $old['id'] ? 'Save changes' : 'Add product' ?></button>
-            <?php if ($old['id']): ?>
-                <a href="<?= BASE_URL ?>admin/products.php" class="btn btn-link">Cancel</a>
-            <?php endif; ?>
-        </form>
-    </div>
+<div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="h3 mb-0">Products</h1>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#formModal">+ Add product</button>
 </div>
 
-<?php if ($found): ?>
-    <!-- Keep the gallery forms outside the edit form so each sends its own action -->
-    <div class="card mb-4">
-        <div class="card-body">
-            <h2 class="h5 mb-3">More photos</h2>
-
-            <?php if ($photos): ?>
-                <div class="d-flex flex-wrap gap-3 mb-3">
-                    <?php foreach ($photos as $photo): ?>
-                        <div class="text-center">
-                            <img src="<?= e(UPLOAD_URL . $photo['image_url']) ?>" alt="Extra product photo"
-                                width="80" height="80" style="object-fit: cover;">
-                            <form method="POST" action="<?= e(BASE_URL) ?>admin/products.php" class="mt-1"
-                                onsubmit="return confirm('Delete this photo?');">
-                                <?= csrf_field() ?>
-                                <input type="hidden" name="action" value="delete_photo">
-                                <input type="hidden" name="photo_id" value="<?= e($photo['id']) ?>">
-                                <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete this photo">×</button>
-                            </form>
+<div class="table-responsive">
+    <table class="table admin-list align-middle">
+        <thead>
+            <tr>
+                <th>Product</th>
+                <th>Category</th>
+                <th>Price</th>
+                <th>Stock</th>
+                <th>Featured</th>
+                <th class="text-end">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($products as $product): ?>
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center gap-3">
+                            <?php if ($product['image_url']): ?>
+                                <img class="admin-thumb" src="<?= e(UPLOAD_URL . $product['image_url']) ?>" alt="">
+                            <?php else: ?>
+                                <span class="admin-thumb"><?= e(mb_substr($product['name'], 0, 1)) ?></span>
+                            <?php endif; ?>
+                            <div>
+                                <strong><?= e($product['name']) ?></strong>
+                                <small class="d-block text-muted"><?= e($product['sku']) ?></small>
+                            </div>
                         </div>
-                    <?php endforeach; ?>
-                </div>
-            <?php else: ?>
-                <p class="text-muted small">No extra photos yet.</p>
-            <?php endif; ?>
+                    </td>
+                    <td data-label="Category"><?= e($product['category_name']) ?></td>
+                    <td data-label="Price" class="text-nowrap fw-semibold">
+                        <?php if ($product['discount_price'] !== null): ?>
+                            <span class="text-accent"><?= e($product['discount_price']) ?> <?= CURRENCY ?></span>
+                            <del class="d-block small text-muted fw-normal"><?= e($product['price']) ?> <?= CURRENCY ?></del>
+                        <?php else: ?>
+                            <?= e($product['price']) ?> <?= CURRENCY ?>
+                        <?php endif; ?>
+                    </td>
+                    <td data-label="Stock">
+                        <?php if ($product['stock_qty'] == 0): ?>
+                            <span class="badge bg-danger-subtle text-danger-emphasis">Out of stock</span>
+                        <?php elseif ($product['stock_qty'] <= LOW_STOCK_LIMIT): ?>
+                            <span class="badge bg-warning-subtle text-warning-emphasis"><?= e($product['stock_qty']) ?> left</span>
+                        <?php else: ?>
+                            <span class="badge bg-success-subtle text-success-emphasis"><?= e($product['stock_qty']) ?> in stock</span>
+                        <?php endif; ?>
+                    </td>
+                    <td data-label="Featured">
+                        <?php if ($product['is_featured']): ?>
+                            <span class="badge bg-warning-subtle text-warning-emphasis">★ Yes</span>
+                        <?php else: ?>
+                            <span class="text-muted">No</span>
+                        <?php endif; ?>
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <!-- Row buttons: Edit, Feature, Delete -->
+                        <a href="<?= BASE_URL ?>admin/products.php?edit=<?= e($product['id']) ?>" class="btn btn-sm btn-outline-secondary">Edit</a>
+                        <form method="POST" action="<?= BASE_URL ?>admin/products.php" class="d-inline">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="toggle_featured">
+                            <input type="hidden" name="id" value="<?= e($product['id']) ?>">
+                            <button type="submit" class="btn btn-sm btn-outline-secondary"><?= $product['is_featured'] ? 'Unfeature' : 'Feature' ?></button>
+                        </form>
+                        <form method="POST" action="<?= BASE_URL ?>admin/products.php" class="d-inline"
+                            onsubmit="return confirm('Delete this product?');">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="delete">
+                            <input type="hidden" name="id" value="<?= e($product['id']) ?>">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+</div>
 
-            <form method="POST" action="<?= e(BASE_URL) ?>admin/products.php" enctype="multipart/form-data">
-                <?= csrf_field() ?>
-                <input type="hidden" name="action" value="add_photos">
-                <input type="hidden" name="product_id" value="<?= e($found['id']) ?>">
-                <div class="mb-3">
-                    <label for="gallery" class="form-label">Extra photos</label>
-                    <input type="file" id="gallery" name="gallery[]" class="form-control"
-                        multiple accept="image/jpeg,image/png,image/webp" aria-describedby="gallery_help">
-                    <div id="gallery_help" class="form-text">Up to <?= e(MAX_GALLERY_PHOTOS) ?> extra photos per product</div>
-                </div>
-                <button type="submit" class="btn btn-dark">Upload photos</button>
-            </form>
+<div class="modal" id="formModal" tabindex="-1" aria-labelledby="formTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="formTitle"><?= $old['id'] ? 'Edit product' : 'Add product' ?></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <?php if ($errors): ?>
+                    <div class="alert alert-danger">
+                        <ul class="mb-0">
+                            <?php foreach ($errors as $error): ?>
+                                <li><?= e($error) ?></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </div>
+                <?php endif; ?>
+
+                <!-- Post to this URL so ?edit keeps the gallery open after a validation error. -->
+                <form method="POST" enctype="multipart/form-data">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="save">
+                    <input type="hidden" name="original_stock" value="<?= e($old['original_stock'] ?? $old['stock_qty']) ?>">
+                    <input type="hidden" name="id" value="<?= e($old['id']) ?>">
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="name" class="form-label">Name</label>
+                            <input type="text" id="name" name="name" class="form-control" maxlength="150"
+                                value="<?= e($old['name']) ?>" required>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label for="sku" class="form-label">SKU</label>
+                            <input type="text" id="sku" name="sku" class="form-control" maxlength="50"
+                                value="<?= e($old['sku']) ?>" required>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label for="category_id" class="form-label">Category</label>
+                            <select id="category_id" name="category_id" class="form-select" required>
+                                <option value="">Choose...</option>
+                                <?php foreach ($categories as $category): ?>
+                                    <option value="<?= e($category['id']) ?>" <?= $category['id'] == $old['category_id'] ? 'selected' : '' ?>>
+                                        <?= e($category['name']) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label for="price" class="form-label">Price (<?= CURRENCY ?>)</label>
+                            <input type="number" id="price" name="price" class="form-control" step="0.01" min="0.01" max="<?= MAX_PRICE ?>"
+                                value="<?= e($old['price']) ?>" required>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="discount_price" class="form-label">Discount price <span class="text-muted">(optional)</span></label>
+                            <input type="number" id="discount_price" name="discount_price" class="form-control" step="0.01" min="0.01" max="<?= MAX_PRICE ?>"
+                                value="<?= e($old['discount_price']) ?>">
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="stock_qty" class="form-label">Stock</label>
+                            <input type="number" id="stock_qty" name="stock_qty" class="form-control" step="1" min="0" max="<?= MAX_STOCK ?>"
+                                value="<?= e($old['stock_qty']) ?>" required>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Description <span class="text-muted">(optional)</span></label>
+                        <textarea id="description" name="description" maxlength="10000" class="form-control" rows="3"><?= e($old['description']) ?></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label for="image" class="form-label">Image <span class="text-muted">(optional, JPG / PNG / WEBP, max 2 MB)</span></label>
+                        <?php if ($old['image_url']): ?>
+                            <div class="mb-2">
+                                <img src="<?= e(UPLOAD_URL . $old['image_url']) ?>" alt="" width="80" height="80" class="rounded object-fit-cover">
+                                <span class="text-muted small ms-2">Current image. Choose a new file to replace it.</span>
+                            </div>
+                        <?php endif; ?>
+                        <input type="file" id="image" name="image" class="form-control"
+                            accept="image/jpeg,image/png,image/webp">
+                    </div>
+                    <div class="form-check mb-3">
+                        <input type="checkbox" id="is_featured" name="is_featured" value="1" class="form-check-input"
+                            <?= $old['is_featured'] ? 'checked' : '' ?>>
+                        <label for="is_featured" class="form-check-label">Featured (show on the home page)</label>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary"><?= $old['id'] ? 'Save changes' : 'Add product' ?></button>
+                    </div>
+                </form>
+
+                <?php if ($found): ?>
+                    <!-- Keep the gallery forms outside the edit form so each sends its own action -->
+                    <hr>
+                    <h2 class="h5 mb-3">More photos</h2>
+
+                    <?php if ($photos): ?>
+                        <div class="d-flex flex-wrap gap-3 mb-3">
+                            <?php foreach ($photos as $photo): ?>
+                                <div class="text-center">
+                                    <img src="<?= e(UPLOAD_URL . $photo['image_url']) ?>" alt="Extra product photo"
+                                        width="80" height="80" class="rounded object-fit-cover">
+                                    <form method="POST" action="<?= e(BASE_URL) ?>admin/products.php" class="mt-1"
+                                        onsubmit="return confirm('Delete this photo?');">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="action" value="delete_photo">
+                                        <input type="hidden" name="photo_id" value="<?= e($photo['id']) ?>">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete this photo">×</button>
+                                    </form>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php else: ?>
+                        <p class="text-muted small">No extra photos yet.</p>
+                    <?php endif; ?>
+
+                    <form method="POST" action="<?= e(BASE_URL) ?>admin/products.php" enctype="multipart/form-data">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="add_photos">
+                        <input type="hidden" name="product_id" value="<?= e($found['id']) ?>">
+                        <div class="mb-3">
+                            <label for="gallery" class="form-label">Extra photos</label>
+                            <input type="file" id="gallery" name="gallery[]" class="form-control"
+                                multiple accept="image/jpeg,image/png,image/webp" aria-describedby="gallery_help">
+                            <div id="gallery_help" class="form-text">Up to <?= e(MAX_GALLERY_PHOTOS) ?> extra photos per product</div>
+                        </div>
+                        <button type="submit" class="btn btn-dark">Upload photos</button>
+                    </form>
+                <?php endif; ?>
+            </div>
         </div>
     </div>
-<?php endif; ?>
-
-<!-- Products table -->
-<div class="table-responsive">
-<table class="table table-bordered align-middle">
-    <thead class="table-light">
-        <tr>
-            <th>Image</th>
-            <th>Name</th>
-            <th>SKU</th>
-            <th>Category</th>
-            <th>Price</th>
-            <th>Stock</th>
-            <th>Featured</th>
-            <th>Actions</th>
-        </tr>
-    </thead>
-    <tbody>
-        <?php foreach ($products as $product): ?>
-            <tr>
-                <td>
-                    <?php if ($product['image_url']): ?>
-                        <img src="<?= e(UPLOAD_URL . $product['image_url']) ?>" alt="" width="50" height="50" style="object-fit: cover;">
-                    <?php else: ?>
-                        <span class="text-muted">No image</span>
-                    <?php endif; ?>
-                </td>
-                <td><?= e($product['name']) ?></td>
-                <td><?= e($product['sku']) ?></td>
-                <td><?= e($product['category_name']) ?></td>
-                <td>
-                    <?php if ($product['discount_price'] !== null): ?>
-                        <del class="text-muted"><?= e($product['price']) ?></del>
-                        <?= e($product['discount_price']) ?> <?= CURRENCY ?>
-                    <?php else: ?>
-                        <?= e($product['price']) ?> <?= CURRENCY ?>
-                    <?php endif; ?>
-                </td>
-                <td>
-                    <?= e($product['stock_qty']) ?>
-                    <?php if ($product['stock_qty'] == 0): ?>
-                        <span class="badge text-bg-danger">Out</span>
-                    <?php elseif ($product['stock_qty'] <= LOW_STOCK_LIMIT): ?>
-                        <span class="badge text-bg-warning">Low</span>
-                    <?php endif; ?>
-                </td>
-                <td><?= $product['is_featured'] ? 'Yes' : 'No' ?></td>
-                <td>
-                    <!-- Row buttons: Edit, Feature, Delete -->
-                    <a href="<?= BASE_URL ?>admin/products.php?edit=<?= e($product['id']) ?>" class="btn btn-sm btn-outline-secondary">Edit</a>
-                    <form method="POST" action="<?= BASE_URL ?>admin/products.php" class="d-inline">
-                        <?= csrf_field() ?>
-                        <input type="hidden" name="action" value="toggle_featured">
-                        <input type="hidden" name="id" value="<?= e($product['id']) ?>">
-                        <button type="submit" class="btn btn-sm btn-outline-warning"><?= $product['is_featured'] ? 'Unfeature' : 'Feature' ?></button>
-                    </form>
-                    <form method="POST" action="<?= BASE_URL ?>admin/products.php" class="d-inline"
-                        onsubmit="return confirm('Delete this product?');">
-                        <?= csrf_field() ?>
-                        <input type="hidden" name="action" value="delete">
-                        <input type="hidden" name="id" value="<?= e($product['id']) ?>">
-                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
-                    </form>
-                </td>
-            </tr>
-        <?php endforeach; ?>
-    </tbody>
-</table>
 </div>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

@@ -137,65 +137,70 @@ require __DIR__ . '/../includes/admin_nav.php';
 ?>
 
 <?php if ($order): ?>
+    <?php $color = ORDER_STATUS_COLORS[$order['status']]; ?>
     <!-- One order -->
-    <a href="<?= BASE_URL ?>admin/orders.php" class="btn btn-link px-0 mb-2">&larr; All orders</a>
+    <a href="<?= BASE_URL ?>admin/orders.php" class="small fw-semibold d-inline-block mb-3">&larr; All orders</a>
     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-        <h1 class="h3 mb-0">Order <?= e($order['order_number']) ?></h1>
-        <span class="badge text-bg-<?= ORDER_STATUS_COLORS[$order['status']] ?>"><?= e(ucfirst($order['status'])) ?></span>
+        <h1 class="h3 mb-0">Order #<?= e($order['order_number']) ?></h1>
+        <span class="badge bg-<?= $color ?>-subtle text-<?= $color ?>-emphasis"><?= e(ucfirst($order['status'])) ?></span>
     </div>
     <p class="text-muted">
         <?= e(date('d M Y, H:i', strtotime($order['created_at']))) ?> · <?= e(PAYMENT_NAMES[$order['payment_method']]) ?>
     </p>
 
-    <div class="row g-4">
-        <div class="col-lg-8">
-            <div class="table-responsive">
-                <table class="table align-middle">
-                    <thead>
-                        <tr>
-                            <th>Product</th>
-                            <th>SKU</th>
-                            <th>Price</th>
-                            <th>Quantity</th>
-                            <th class="text-end">Total</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php foreach ($order_items as $line): ?>
+    <div class="row g-3">
+        <div class="col-lg-7 col-xl-8">
+            <div class="card">
+                <h2 class="h6 card-body mb-0">Order items</h2>
+                <div class="table-responsive">
+                    <table class="table align-middle">
+                        <thead>
                             <tr>
-                                <td><?= e($line['name']) ?></td>
-                                <td><?= e($line['sku']) ?></td>
-                                <td class="text-nowrap"><?= e($line['unit_price']) ?> <?= CURRENCY ?></td>
-                                <td><?= $line['quantity'] ?></td>
-                                <td class="text-end text-nowrap"><?= number_format($line['unit_price'] * $line['quantity'], 2) ?> <?= CURRENCY ?></td>
+                                <th>Product</th>
+                                <th>Price</th>
+                                <th>Qty</th>
+                                <th class="text-end">Total</th>
                             </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
-            <div class="ms-auto" style="max-width: 320px;">
-                <div class="d-flex justify-content-between">
-                    <span>Subtotal</span>
-                    <span><?= e($order['subtotal']) ?> <?= CURRENCY ?></span>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($order_items as $line): ?>
+                                <tr>
+                                    <td class="text-break">
+                                        <strong><?= e($line['name']) ?></strong>
+                                        <small class="d-block text-muted"><?= e($line['sku']) ?></small>
+                                    </td>
+                                    <td class="text-nowrap"><?= e($line['unit_price']) ?> <?= CURRENCY ?></td>
+                                    <td><?= $line['quantity'] ?></td>
+                                    <td class="text-end text-nowrap"><?= number_format($line['unit_price'] * $line['quantity'], 2) ?> <?= CURRENCY ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
                 </div>
-                <?php if ($order['discount_amount'] > 0): ?>
-                    <div class="d-flex justify-content-between text-success">
-                        <span>Discount (<?= e($order['coupon_code']) ?>)</span>
-                        <span>-<?= e($order['discount_amount']) ?> <?= CURRENCY ?></span>
+                <div class="card-body ms-auto w-100" style="max-width: 360px;">
+                    <div class="d-flex justify-content-between">
+                        <span>Subtotal</span>
+                        <span><?= e($order['subtotal']) ?> <?= CURRENCY ?></span>
                     </div>
-                <?php endif; ?>
-                <div class="d-flex justify-content-between fs-5 border-top pt-2 mt-2">
-                    <strong>Total</strong>
-                    <strong><?= e($order['total_amount']) ?> <?= CURRENCY ?></strong>
+                    <?php if ($order['discount_amount'] > 0): ?>
+                        <div class="d-flex justify-content-between text-success">
+                            <span>Discount (<?= e($order['coupon_code']) ?>)</span>
+                            <span>-<?= e($order['discount_amount']) ?> <?= CURRENCY ?></span>
+                        </div>
+                    <?php endif; ?>
+                    <div class="d-flex justify-content-between fs-5 border-top pt-2 mt-2">
+                        <strong>Total</strong>
+                        <strong><?= e($order['total_amount']) ?> <?= CURRENCY ?></strong>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <div class="col-lg-4">
+        <div class="col-lg-5 col-xl-4">
             <!-- Status: only the next steps allowed from the status it has now -->
             <div class="card mb-3">
                 <div class="card-body">
-                    <h2 class="h6">Status</h2>
+                    <h2 class="h6 mb-3">Order status</h2>
                     <?php if ($order['status'] === 'cancelled'): ?>
                         <p class="small text-muted mb-0">This order was cancelled, and its stock was put back.</p>
                     <?php elseif ($order['status'] === 'delivered'): ?>
@@ -204,12 +209,12 @@ require __DIR__ . '/../includes/admin_nav.php';
                         <form method="POST" class="d-flex gap-2">
                             <?= csrf_field() ?>
                             <input type="hidden" name="id" value="<?= $order['id'] ?>">
-                            <select name="status" class="form-select form-select-sm" aria-label="Next status">
+                            <select name="status" class="form-select" aria-label="Next status">
                                 <?php foreach (ORDER_NEXT_STATUSES[$order['status']] as $status): ?>
                                     <option value="<?= $status ?>"><?= ucfirst($status) ?></option>
                                 <?php endforeach; ?>
                             </select>
-                            <button type="submit" class="btn btn-sm btn-dark">Update</button>
+                            <button type="submit" class="btn btn-primary">Update</button>
                         </form>
                         <p class="small text-muted mt-2 mb-0">
                             Cancelling puts the stock back and can't be undone.
@@ -227,13 +232,13 @@ require __DIR__ . '/../includes/admin_nav.php';
                     <h2 class="h6">Customer</h2>
                     <p class="mb-1"><?= e($order['full_name']) ?></p>
                     <p class="small text-muted"><?= e($order['email']) ?></p>
-                    <h2 class="h6">Shipping to</h2>
+                    <h2 class="h6 pt-3 border-top">Shipping to</h2>
                     <p class="mb-1"><?= nl2br(e($order['shipping_address'])) ?></p>
                     <p class="small text-muted mb-0"><?= e($order['shipping_phone']) ?></p>
                 </div>
             </div>
 
-            <a href="<?= BASE_URL ?>admin/invoice.php?id=<?= $order['id'] ?>" target="_blank" class="btn btn-outline-dark w-100">Print invoice</a>
+            <a href="<?= BASE_URL ?>admin/invoice.php?id=<?= $order['id'] ?>" target="_blank" class="btn btn-dark w-100">Print invoice</a>
         </div>
     </div>
 
@@ -241,8 +246,9 @@ require __DIR__ . '/../includes/admin_nav.php';
     <!-- All orders -->
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <h1 class="h3 mb-0">Orders</h1>
-        <form method="GET" class="d-flex gap-2">
-            <select name="status" class="form-select form-select-sm" aria-label="Filter by status" onchange="this.form.submit()">
+        <form method="GET" class="d-flex align-items-center gap-2">
+            <label for="status" class="small text-muted">Status</label>
+            <select id="status" name="status" class="form-select w-auto" onchange="this.form.submit()">
                 <option value="">All statuses</option>
                 <?php foreach (ORDER_STATUS_COLORS as $status => $color): ?>
                     <option value="<?= $status ?>" <?= $status === $filter ? 'selected' : '' ?>><?= ucfirst($status) ?></option>
@@ -255,7 +261,7 @@ require __DIR__ . '/../includes/admin_nav.php';
         <p class="text-muted">No orders<?= $filter !== '' ? ' with this status' : '' ?> yet.</p>
     <?php else: ?>
         <div class="table-responsive">
-            <table class="table align-middle">
+            <table class="table admin-list align-middle">
                 <thead>
                     <tr>
                         <th>Order</th>
@@ -265,20 +271,21 @@ require __DIR__ . '/../includes/admin_nav.php';
                         <th>Total</th>
                         <th>Payment</th>
                         <th>Status</th>
-                        <th></th>
+                        <th class="text-end">Action</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($orders as $row): ?>
+                        <?php $color = ORDER_STATUS_COLORS[$row['status']]; ?>
                         <tr>
-                            <td><?= e($row['order_number']) ?></td>
-                            <td><?= e($row['full_name']) ?></td>
-                            <td class="text-nowrap"><?= e(date('d M Y', strtotime($row['created_at']))) ?></td>
-                            <td><?= $row['item_count'] ?></td>
-                            <td class="text-nowrap"><?= e($row['total_amount']) ?> <?= CURRENCY ?></td>
-                            <td><?= e(PAYMENT_NAMES[$row['payment_method']]) ?></td>
-                            <td><span class="badge text-bg-<?= ORDER_STATUS_COLORS[$row['status']] ?>"><?= e(ucfirst($row['status'])) ?></span></td>
-                            <td class="text-end"><a href="<?= BASE_URL ?>admin/orders.php?id=<?= $row['id'] ?>" class="btn btn-sm btn-outline-dark">View</a></td>
+                            <td class="fw-semibold text-nowrap">#<?= e($row['order_number']) ?></td>
+                            <td data-label="Customer"><?= e($row['full_name']) ?></td>
+                            <td data-label="Date" class="text-nowrap"><?= e(date('d M Y', strtotime($row['created_at']))) ?></td>
+                            <td data-label="Items"><?= $row['item_count'] ?></td>
+                            <td data-label="Total" class="text-nowrap fw-semibold"><?= e($row['total_amount']) ?> <?= CURRENCY ?></td>
+                            <td data-label="Payment"><?= e(PAYMENT_NAMES[$row['payment_method']]) ?></td>
+                            <td data-label="Status"><span class="badge bg-<?= $color ?>-subtle text-<?= $color ?>-emphasis"><?= e(ucfirst($row['status'])) ?></span></td>
+                            <td class="text-end"><a href="<?= BASE_URL ?>admin/orders.php?id=<?= $row['id'] ?>" class="btn btn-sm btn-outline-secondary">View order</a></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>

@@ -125,103 +125,53 @@ $coupons = $stmt->fetchAll();
 $page_title = 'Coupons';
 require __DIR__ . '/../includes/header.php';
 require __DIR__ . '/../includes/admin_nav.php';
+$open_modal = !empty($errors);
 ?>
-<h1 class="h3 mb-4">Coupons</h1>
-
-<div class="card mb-4">
-    <div class="card-body">
-        <h2 class="h5 mb-3">Add coupon</h2>
-
-        <?php if ($errors): ?>
-            <div class="alert alert-danger">
-                <ul class="mb-0">
-                    <?php foreach ($errors as $error): ?>
-                        <li><?= e($error) ?></li>
-                    <?php endforeach; ?>
-                </ul>
-            </div>
-        <?php endif; ?>
-
-        <form method="POST" action="<?= BASE_URL ?>admin/coupons.php">
-            <?= csrf_field() ?>
-            <input type="hidden" name="action" value="add">
-
-            <!-- align-items-end: if a label is long and wraps, the boxes still line up at the bottom -->
-            <div class="row g-3 align-items-end">
-                <div class="col-sm-6 col-xl-3">
-                    <label for="code" class="form-label">Code</label>
-                    <input type="text" id="code" name="code" class="form-control text-uppercase" maxlength="20"
-                        pattern="<?= e(COUPON_PATTERN) ?>" placeholder="SAVE10" value="<?= e($old['code']) ?>" required>
-                </div>
-                <div class="col-sm-6 col-xl-2">
-                    <label for="discount_type" class="form-label">Type</label>
-                    <select id="discount_type" name="discount_type" class="form-select">
-                        <option value="percent" <?= $old['discount_type'] === 'percent' ? 'selected' : '' ?>>Percent (%)</option>
-                        <option value="fixed" <?= $old['discount_type'] === 'fixed' ? 'selected' : '' ?>>Fixed (<?= CURRENCY ?>)</option>
-                    </select>
-                </div>
-                <div class="col-sm-4 col-xl-2">
-                    <label for="discount_value" class="form-label">Discount</label>
-                    <input type="number" id="discount_value" name="discount_value" class="form-control"
-                        step="0.01" max="<?= MAX_ORDER ?>" min="0.01" value="<?= e($old['discount_value']) ?>" required>
-                </div>
-                <div class="col-sm-4 col-xl-2">
-                    <label for="min_order" class="form-label">Min order <span class="text-muted">(<?= CURRENCY ?>)</span></label>
-                    <input type="number" id="min_order" name="min_order" class="form-control"
-                        step="0.01" max="<?= MAX_ORDER ?>" min="0" placeholder="0" value="<?= e($old['min_order']) ?>">
-                </div>
-                <div class="col-sm-4 col-xl-3">
-                    <label for="expires_at" class="form-label">Last day</label>
-                    <input type="date" id="expires_at" name="expires_at" class="form-control"
-                        min="<?= date('Y-m-d') ?>" value="<?= e($old['expires_at']) ?>" required>
-                </div>
-            </div>
-
-            <button type="submit" class="btn btn-dark mt-3">Add coupon</button>
-        </form>
-    </div>
+<div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="h3 mb-0">Coupons</h1>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#formModal">+ Add coupon</button>
 </div>
 
 <?php if ($coupons): ?>
     <div class="table-responsive">
-        <table class="table table-bordered align-middle bg-white">
-            <thead class="table-light">
+        <table class="table admin-list align-middle">
+            <thead>
                 <tr>
-                    <th>Code</th>
+                    <th>Coupon code</th>
                     <th>Discount</th>
-                    <th>Min order</th>
-                    <th>Last day</th>
-                    <th>Used</th>
-                    <th>Discount given</th>
+                    <th>Minimum order</th>
+                    <th>Expires on</th>
+                    <th>Orders</th>
+                    <th>Total discounted</th>
                     <th>Status</th>
-                    <th>Action</th>
+                    <th class="text-end">Action</th>
                 </tr>
             </thead>
             <tbody>
                 <?php foreach ($coupons as $coupon): ?>
                     <tr>
                         <td class="fw-semibold"><?= e($coupon['code']) ?></td>
-                        <td>
+                        <td data-label="Discount">
                             <?php if ($coupon['discount_type'] === 'percent'): ?>
                                 <?= (float) $coupon['discount_value'] ?>%
                             <?php else: ?>
                                 <?= e($coupon['discount_value']) ?> <?= CURRENCY ?>
                             <?php endif; ?>
                         </td>
-                        <td><?= $coupon['min_order'] > 0 ? e($coupon['min_order']) . ' ' . CURRENCY : '-' ?></td>
-                        <td><?= e(date('d M Y', strtotime($coupon['expires_at']))) ?></td>
-                        <td><?= (int) $coupon['used_count'] ?></td>
-                        <td><?= number_format($coupon['given'], 2) ?> <?= CURRENCY ?></td>
-                        <td>
+                        <td data-label="Minimum order"><?= $coupon['min_order'] > 0 ? e($coupon['min_order']) . ' ' . CURRENCY : 'None' ?></td>
+                        <td data-label="Expires on"><?= e(date('d M Y', strtotime($coupon['expires_at']))) ?></td>
+                        <td data-label="Orders"><?= (int) $coupon['used_count'] ?></td>
+                        <td data-label="Total discounted"><?= number_format($coupon['given'], 2) ?> <?= CURRENCY ?></td>
+                        <td data-label="Status">
                             <?php if ($coupon['is_expired']): ?>
-                                <span class="badge text-bg-warning">Expired</span>
+                                <span class="badge bg-warning-subtle text-warning-emphasis">Expired</span>
                             <?php elseif ($coupon['is_active']): ?>
-                                <span class="badge text-bg-success">Active</span>
+                                <span class="badge bg-success-subtle text-success-emphasis">Active</span>
                             <?php else: ?>
-                                <span class="badge text-bg-secondary">Off</span>
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis">Inactive</span>
                             <?php endif; ?>
                         </td>
-                        <td>
+                        <td class="text-end">
                             <?php if ($coupon['is_expired'] && !$coupon['is_active']): ?>
                                 <!-- Expired and off: nothing to switch (the server refuses it too) -->
                                 <span class="text-muted small">Ended</span>
@@ -231,9 +181,9 @@ require __DIR__ . '/../includes/admin_nav.php';
                                     <input type="hidden" name="action" value="toggle_active">
                                     <input type="hidden" name="id" value="<?= e($coupon['id']) ?>">
                                     <?php if ($coupon['is_active']): ?>
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">Turn off</button>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Deactivate</button>
                                     <?php else: ?>
-                                        <button type="submit" class="btn btn-sm btn-outline-success">Turn on</button>
+                                        <button type="submit" class="btn btn-sm btn-outline-success">Activate</button>
                                     <?php endif; ?>
                                 </form>
                             <?php endif; ?>
@@ -247,4 +197,66 @@ require __DIR__ . '/../includes/admin_nav.php';
     <p class="text-muted">No coupons yet.</p>
 <?php endif; ?>
 
+<div class="modal" id="formModal" tabindex="-1" aria-labelledby="formTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="formTitle">Add coupon</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <?php if ($errors): ?>
+                    <div class="alert alert-danger">
+                        <ul class="mb-0">
+                            <?php foreach ($errors as $error): ?>
+                                <li><?= e($error) ?></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </div>
+                <?php endif; ?>
+
+                <form method="POST" action="<?= BASE_URL ?>admin/coupons.php">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="add">
+
+                    <!-- align-items-end: if a label is long and wraps, the boxes still line up at the bottom -->
+                    <div class="row g-3 align-items-end mb-3">
+                        <div class="col-sm-6">
+                            <label for="code" class="form-label">Code</label>
+                            <input type="text" id="code" name="code" class="form-control text-uppercase" maxlength="20"
+                                pattern="<?= e(COUPON_PATTERN) ?>" placeholder="SAVE10" value="<?= e($old['code']) ?>" required>
+                        </div>
+                        <div class="col-sm-6">
+                            <label for="discount_type" class="form-label">Type</label>
+                            <select id="discount_type" name="discount_type" class="form-select">
+                                <option value="percent" <?= $old['discount_type'] === 'percent' ? 'selected' : '' ?>>Percent (%)</option>
+                                <option value="fixed" <?= $old['discount_type'] === 'fixed' ? 'selected' : '' ?>>Fixed (<?= CURRENCY ?>)</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-4">
+                            <label for="discount_value" class="form-label">Discount</label>
+                            <input type="number" id="discount_value" name="discount_value" class="form-control"
+                                step="0.01" max="<?= MAX_ORDER ?>" min="0.01" value="<?= e($old['discount_value']) ?>" required>
+                        </div>
+                        <div class="col-sm-4">
+                            <label for="min_order" class="form-label">Minimum order <span class="text-muted">(<?= CURRENCY ?>)</span></label>
+                            <input type="number" id="min_order" name="min_order" class="form-control"
+                                step="0.01" max="<?= MAX_ORDER ?>" min="0" placeholder="0" value="<?= e($old['min_order']) ?>">
+                        </div>
+                        <div class="col-sm-4">
+                            <label for="expires_at" class="form-label">Expires on</label>
+                            <input type="date" id="expires_at" name="expires_at" class="form-control"
+                                min="<?= date('Y-m-d') ?>" value="<?= e($old['expires_at']) ?>" required>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Add coupon</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

@@ -171,93 +171,104 @@ $categories = $stmt->fetchAll();
 $page_title = 'Categories';
 require __DIR__ . '/../includes/header.php';
 require __DIR__ . '/../includes/admin_nav.php';
+$open_modal = $old['id'] || $errors;
 ?>
-<h1 class="h3 mb-4">Categories</h1>
-
-<div class="card mb-4">
-    <div class="card-body">
-        <h2 class="h5 mb-3"><?= $old['id'] ? 'Edit category' : 'Add category' ?></h2>
-
-        <?php if ($errors): ?>
-            <div class="alert alert-danger">
-                <ul class="mb-0">
-                    <?php foreach ($errors as $error): ?>
-                        <li><?= e($error) ?></li>
-                    <?php endforeach; ?>
-                </ul>
-            </div>
-        <?php endif; ?>
-
-        <form method="POST" action="<?= BASE_URL ?>admin/categories.php" enctype="multipart/form-data">
-            <?= csrf_field() ?>
-            <input type="hidden" name="id" value="<?= e($old['id']) ?>">
-
-            <div class="mb-3">
-                <label for="name" class="form-label">Name</label>
-                <input type="text" id="name" name="name" class="form-control" maxlength="100"
-                    value="<?= e($old['name']) ?>" required>
-            </div>
-            <div class="mb-3">
-                <label for="description" class="form-label">Description <span class="text-muted">(optional)</span></label>
-                <textarea id="description" name="description" maxlength="10000" class="form-control" rows="2"><?= e($old['description']) ?></textarea>
-            </div>
-            <div class="mb-3">
-                <label for="image" class="form-label">Image <span class="text-muted">(optional, JPG / PNG / WEBP, max 2 MB)</span></label>
-                <?php if ($old['image_url']): ?>
-                    <div class="mb-2">
-                        <img src="<?= e(UPLOAD_URL . $old['image_url']) ?>" alt="" width="80" height="80" style="object-fit: cover;">
-                        <span class="text-muted small ms-2">Current image. Choose a new file to replace it.</span>
-                    </div>
-                <?php endif; ?>
-                <input type="file" id="image" name="image" class="form-control"
-                    accept="image/jpeg,image/png,image/webp">
-            </div>
-
-            <button type="submit" class="btn btn-dark"><?= $old['id'] ? 'Save changes' : 'Add category' ?></button>
-            <?php if ($old['id']): ?>
-                <a href="<?= BASE_URL ?>admin/categories.php" class="btn btn-link">Cancel</a>
-            <?php endif; ?>
-        </form>
-    </div>
+<div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="h3 mb-0">Categories</h1>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#formModal">+ Add category</button>
 </div>
 
 <div class="table-responsive">
-<table class="table table-bordered align-middle">
-    <thead class="table-light">
-        <tr>
-            <th>Image</th>
-            <th>Name</th>
-            <th>Slug</th>
-            <th>Products incl. archived</th>
-            <th>Actions</th>
-        </tr>
-    </thead>
-    <tbody>
-        <?php foreach ($categories as $category): ?>
+    <table class="table admin-list align-middle">
+        <thead>
             <tr>
-                <td>
-                    <?php if ($category['image_url']): ?>
-                        <img src="<?= e(UPLOAD_URL . $category['image_url']) ?>" alt="" width="50" height="50" style="object-fit: cover;">
-                    <?php else: ?>
-                        <span class="text-muted">No image</span>
-                    <?php endif; ?>
-                </td>
-                <td><?= e($category['name']) ?></td>
-                <td><?= e($category['slug']) ?></td>
-                <td><?= e($category['product_count']) ?></td>
-                <td>
-                    <a href="<?= BASE_URL ?>admin/categories.php?edit=<?= e($category['id']) ?>" class="btn btn-sm btn-outline-secondary">Edit</a>
-                    <form method="POST" action="<?= BASE_URL ?>admin/categories.php" class="d-inline"
-                        onsubmit="return confirm('Delete this category?');">
-                        <?= csrf_field() ?>
-                        <input type="hidden" name="action" value="delete">
-                        <input type="hidden" name="id" value="<?= e($category['id']) ?>">
-                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
-                    </form>
-                </td>
+                <th>Category</th>
+                <th>Products (including archived)</th>
+                <th class="text-end">Actions</th>
             </tr>
-        <?php endforeach; ?>
-    </tbody>
-</table>
+        </thead>
+        <tbody>
+            <?php foreach ($categories as $category): ?>
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center gap-3">
+                            <?php if ($category['image_url']): ?>
+                                <img class="admin-thumb" src="<?= e(UPLOAD_URL . $category['image_url']) ?>" alt="">
+                            <?php else: ?>
+                                <span class="admin-thumb"><?= e(mb_substr($category['name'], 0, 1)) ?></span>
+                            <?php endif; ?>
+                            <strong><?= e($category['name']) ?></strong>
+                        </div>
+                    </td>
+                    <td data-label="Products (including archived)">
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis"><?= e($category['product_count']) ?></span>
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="<?= BASE_URL ?>admin/categories.php?edit=<?= e($category['id']) ?>" class="btn btn-sm btn-outline-secondary">Edit</a>
+                        <form method="POST" action="<?= BASE_URL ?>admin/categories.php" class="d-inline"
+                            onsubmit="return confirm('Delete this category?');">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="delete">
+                            <input type="hidden" name="id" value="<?= e($category['id']) ?>">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+</div>
+
+<div class="modal" id="formModal" tabindex="-1" aria-labelledby="formTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="formTitle"><?= $old['id'] ? 'Edit category' : 'Add category' ?></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <?php if ($errors): ?>
+                    <div class="alert alert-danger">
+                        <ul class="mb-0">
+                            <?php foreach ($errors as $error): ?>
+                                <li><?= e($error) ?></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </div>
+                <?php endif; ?>
+
+                <form method="POST" action="<?= BASE_URL ?>admin/categories.php" enctype="multipart/form-data">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="id" value="<?= e($old['id']) ?>">
+
+                    <div class="mb-3">
+                        <label for="name" class="form-label">Name</label>
+                        <input type="text" id="name" name="name" class="form-control" maxlength="100"
+                            value="<?= e($old['name']) ?>" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Description <span class="text-muted">(optional)</span></label>
+                        <textarea id="description" name="description" maxlength="10000" class="form-control" rows="2"><?= e($old['description']) ?></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label for="image" class="form-label">Image <span class="text-muted">(optional, JPG / PNG / WEBP, max 2 MB)</span></label>
+                        <?php if ($old['image_url']): ?>
+                            <div class="mb-2">
+                                <img src="<?= e(UPLOAD_URL . $old['image_url']) ?>" alt="" width="80" height="80" class="rounded object-fit-cover">
+                                <span class="text-muted small ms-2">Current image. Choose a new file to replace it.</span>
+                            </div>
+                        <?php endif; ?>
+                        <input type="file" id="image" name="image" class="form-control"
+                            accept="image/jpeg,image/png,image/webp">
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary"><?= $old['id'] ? 'Save changes' : 'Add category' ?></button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 </div>
 <?php require __DIR__ . '/../includes/footer.php'; ?>
